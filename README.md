@@ -478,7 +478,7 @@ they are named `mcp__plugin_coplan_harness__<tool>`.
 | Codex | [`mcp/codex.json`](mcp/codex.json) | `node ./dist/mcp/main.js`, from the plugin's folder | `COPLAN_AGENT=codex`; passes `CC_HARNESS_HOME` on | 20 s to start, 60 s per call |
 | Cursor | [`mcp/cursor.json`](mcp/cursor.json) | `node ${CURSOR_PLUGIN_ROOT}/dist/mcp/main.js` | `COPLAN_AGENT=cursor`, `COPLAN_WORKSPACE=${workspaceFolder}` | Cursor's defaults |
 
-The twelve tools:
+The fourteen tools:
 
 | Tool | Changes the plan? | What it does |
 | --- | --- | --- |
@@ -494,6 +494,8 @@ The twelve tools:
 | `harness_plans` | No | Every plan the session keeps (its own, and each named one made with a tool's `plan` argument): phase, task counts, what is in progress, blocked or ready. |
 | `harness_task_report` | Yes — progress only | Record progress on many tasks, across plans, in one call; each is applied as `harness_task_update` would, and a refused one never stops the rest. |
 | `harness_branch_update` | Yes — branch records only | Record a branch's pull request and where it stands, so the board shows the stack. |
+| `harness_plan_export` | No | Write the plan to a Markdown file in the repository (e.g. `docs/<plan>.md`) to commit for another agent: it reads as the plan, and ends with the plan's data in a comment so the import is exact. |
+| `harness_plan_import` | Yes — replaces it, then submits it | Import a plan exported elsewhere — a cloud agent picking up `docs/<plan>.md` from the branch — and submit it, returning the build handoff, so the agent builds the plan as written and tracks each task. `build: false` only imports it. |
 
 ### Hooks
 

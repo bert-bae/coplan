@@ -202,7 +202,7 @@ test('every tool is named in the coplan skill\'s tool list and in the README\'s 
   const at = skill.indexOf("Coplan's tools are the MCP server");
   const list = skill.slice(at, skill.indexOf('\n\n', at));
   const readme = read('README.md');
-  const count = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen'][TOOLS.length];
+  const count = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen'][TOOLS.length];
   assert.match(readme, new RegExp(`^The ${count} tools:$`, 'm'), 'the README counts them');
   for (const tool of TOOLS) {
     assert.ok(list.includes(`\`${tool.name}\``), `the coplan skill's tool list names ${tool.name}`);

@@ -9,9 +9,11 @@ import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { paths } from '../shared/paths.ts';
 import { planGaps, type GapSeverities } from '../shared/check.ts';
-import type { Change, Plan, PlanBaseline, Task, Thread } from '../shared/types.ts';
+import type { Change, Plan, PlanBaseline, PlanInput, Task, TaskInput, Thread } from '../shared/types.ts';
 import {
+  PlanError,
   baselineOf,
+  childrenOf,
   countTasks,
   describeTarget,
   hasTaskList,
@@ -907,6 +909,71 @@ export function exportBlocks(plan: Plan, opts: ExportOptions = {}): Block[] {
 
 export function exportText(plan: Plan, opts: ExportOptions = {}): string {
   return blocksText(exportBlocks(plan, opts));
+}
+
+/** Opens the plan's data at the end of an export file; `-->` closes it. */
+const PLAN_DATA = '<!-- coplan:plan';
+
+/** The plan as `harness_plan_publish` takes it: what an import publishes again. */
+export function planInputOf(plan: Plan): PlanInput {
+  const taskInput = (t: Task): TaskInput => {
+    const kids = childrenOf(plan, t.id);
+    return {
+      id: t.id,
+      title: t.title,
+      status: t.status,
+      ...(t.detail ? { detail: t.detail } : {}),
+      ...(t.files?.length ? { files: t.files } : {}),
+      ...(t.note ? { note: t.note } : {}),
+      ...(t.dependsOn?.length ? { dependsOn: t.dependsOn } : {}),
+      ...(t.branch ? { branch: t.branch } : {}),
+      ...(t.review ? { review: t.review } : {}),
+      ...(kids.length ? { subtasks: kids.map(taskInput) } : {}),
+    };
+  };
+  return {
+    title: plan.title,
+    ...(plan.mode ? { mode: plan.mode } : {}),
+    summary: plan.summary,
+    sections: plan.sections.map(({ id, title, body }) => ({ id, title, body })),
+    // Box links ride on each node's taskIds; layout stays behind.
+    diagrams: plan.diagrams.map(({ id, title, caption, direction, nodes, edges }) => ({
+      id,
+      title,
+      direction,
+      ...(caption ? { caption } : {}),
+      nodes: nodes.map(({ x: _x, y: _y, ...n }) => n),
+      edges,
+    })),
+    tasks: childrenOf(plan, null).map(taskInput),
+  };
+}
+
+/**
+ * The plan as a file to commit and import elsewhere (a cloud agent): the
+ * export, with the plan's data in a closing comment that Markdown viewers
+ * hide. `>` is escaped in the JSON (only strings can hold one), so nothing
+ * in the plan can end the comment.
+ */
+export function exportFile(plan: Plan, opts: ExportOptions = {}): string {
+  const data = JSON.stringify(planInputOf(plan), null, 1).replace(/>/g, '\\u003e');
+  return `${exportText(plan, { ...opts, mermaid: true })}\n\n${PLAN_DATA}\n${data}\n-->\n`;
+}
+
+/** The plan an export file carries. Throws `PlanError` when it carries none;
+ *  the publish it goes to checks the rest. */
+export function planFromExport(text: string): PlanInput {
+  const at = text.lastIndexOf(PLAN_DATA);
+  const end = at < 0 ? -1 : text.indexOf('-->', at);
+  if (end < 0) throw new PlanError('This file carries no Coplan plan: make it with harness_plan_export, which ends it with a `<!-- coplan:plan … -->` block.');
+  let data: unknown;
+  try {
+    data = JSON.parse(text.slice(at + PLAN_DATA.length, end));
+  } catch (err) {
+    throw new PlanError(`The plan in this file is not valid JSON: ${(err as Error).message}. Export it again.`);
+  }
+  if (!data || typeof data !== 'object' || Array.isArray(data)) throw new PlanError('The plan in this file is not an object. Export it again.');
+  return data as PlanInput;
 }
 
 /**

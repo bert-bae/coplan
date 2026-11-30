@@ -508,6 +508,39 @@ const BASE_TOOLS: ToolDef[] = [
     },
   },
   {
+    name: 'harness_plan_export',
+    endpoint: 'export',
+    description:
+      'Write the plan to a Markdown file in the repository — e.g. docs/<plan-name>.md — for another agent to build: ' +
+      'commit it on a branch, and the agent there runs harness_plan_import on it. The file reads as the plan (overview, ' +
+      'diagrams, task list, briefs) and ends with the plan\'s data in a comment, so the import is exact: every id, ' +
+      'dependency, branch, box link and status.',
+    inputSchema: {
+      type: 'object',
+      properties: { file: { type: 'string', description: 'Where to write it, relative to the repository: e.g. "docs/auth-rewrite.md".' } },
+      required: ['file'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'harness_plan_import',
+    endpoint: 'import',
+    description:
+      'Import a plan another session wrote with harness_plan_export (a docs/<plan-name>.md committed on the branch) and ' +
+      'build it: the plan is published as it was written, then submitted, and the reply is the build handoff — act on it ' +
+      'and track every task with harness_task_update, following the plan as written rather than re-planning it. ' +
+      'build: false only imports it.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        file: { type: 'string', description: 'The exported plan, relative to the repository: e.g. "docs/auth-rewrite.md".' },
+        build: { type: 'boolean', description: 'false: import it without submitting it for the build. Default true.' },
+      },
+      required: ['file'],
+      additionalProperties: false,
+    },
+  },
+  {
     name: 'harness_plans',
     endpoint: 'plans',
     description:

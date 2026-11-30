@@ -7,7 +7,7 @@
  * and it means one shared state machine across every concurrent session.
  */
 import { execFile } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
 import { promisify } from 'node:util';
@@ -101,6 +101,31 @@ function onRoots(result: unknown): void {
 }
 
 const ROOTS_WAIT_MS = 1_500;
+
+/**
+ * Export and import read and write the plan's file here, beside the agent:
+ * the daemon may run on another machine. The daemon sees only the text.
+ */
+async function withPlanFile(
+  endpoint: string,
+  args: Record<string, unknown>,
+  call: (sent: Record<string, unknown>) => Promise<CallResult>,
+): Promise<CallResult> {
+  if (endpoint !== 'export' && endpoint !== 'import') return call(args);
+  const file = typeof args['file'] === 'string' ? args['file'].trim() : '';
+  if (!file) return { ok: false, text: '[cc-harness] Say which file: `file`, e.g. "docs/my-plan.md".' };
+  const full = path.resolve(workspace, file);
+  try {
+    if (endpoint === 'import') return await call({ ...args, file, text: readFileSync(full, 'utf8') });
+    const result = await call(args);
+    if (!result.ok) return result;
+    mkdirSync(path.dirname(full), { recursive: true });
+    writeFileSync(full, result.text);
+    return { ok: true, text: `[cc-harness] Wrote the plan to ${file}. Commit it on a branch; the agent there builds it with harness_plan_import {file: "${file}"}.` };
+  } catch (err) {
+    return { ok: false, text: `[cc-harness] Could not ${endpoint === 'import' ? 'read' : 'write'} ${file}: ${(err as Error).message}` };
+  }
+}
 
 /* ------------------------------------------------------------------ *
  * Daemon connection
@@ -358,12 +383,8 @@ async function handleRequest(req: JsonRpcRequest): Promise<void> {
         return;
       }
       await rootsSettled;
-      const result = await callDaemon(
-        tool.endpoint,
-        args,
-        DEFAULT_BUDGET_MS,
-        timeoutText(tool.endpoint),
-        sessionFromCall(params) ?? SESSION_ID,
+      const result = await withPlanFile(tool.endpoint, args, (sent) =>
+        callDaemon(tool.endpoint, sent, DEFAULT_BUDGET_MS, timeoutText(tool.endpoint), sessionFromCall(params) ?? SESSION_ID),
       );
       respond(req.id, {
         content: [{ type: 'text', text: result.text }],

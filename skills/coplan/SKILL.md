@@ -87,6 +87,16 @@ the plan in it:
    shows, each task on its branch, and check each as the repository's
    checks allow.
 
+## Handing a plan to another agent
+
+To plan here and build elsewhere — a cloud agent — write the finished plan
+with `harness_plan_export {file: "docs/<plan-name>.md"}` and commit it on a
+branch. The agent there runs `harness_plan_import {file: "docs/<plan-name>.md"}`:
+the plan is published exactly as written — ids, dependencies, branches, box
+links, statuses — and submitted, and the reply is the build handoff. Build it
+as the `coplan-handoff` skill says, following the plan rather than planning
+again. Delete the file in the last pull request: it was only the handoff.
+
 If the user comments on the Artifact and sends the comment to you, it is
 their word like a chat message: act on it, answer it, publish again.
 
@@ -106,7 +116,7 @@ their word like a chat message: act on it, answer it, publish again.
 
 Coplan's tools are the MCP server `harness`: `harness_plan_publish`,
 `harness_plan_read`, `harness_plan_check`, `harness_plan_edit`, `harness_plan_advance`, `harness_tasks_publish`,
-`harness_task_next`, `harness_task_brief`, `harness_task_update`, `harness_plans`, `harness_task_report` and `harness_branch_update`. Your
+`harness_task_next`, `harness_task_brief`, `harness_task_update`, `harness_plans`, `harness_task_report`, `harness_branch_update`, `harness_plan_export` and `harness_plan_import`. Your
 agent may show them with a prefix that names the server (in Claude Code,
 `mcp__plugin_coplan_harness__…`); they are the same tools.
 
