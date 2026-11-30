@@ -21,6 +21,8 @@ import {
   configRows,
   designPrompt,
   exportBlocks,
+  exportFile,
+  planFromExport,
   headlessPage,
   headlessText,
   planBlocks,
@@ -1615,7 +1617,7 @@ function buildRouter(deps: Deps): Router {
     try {
       if (tool === 'plans') return reply(true, plansOverview(owner));
       if (tool === 'report') return reply(true, await reportTasks(owner, body));
-      const session = planOf(owner, body['plan'], tool === 'publish');
+      const session = planOf(owner, body['plan'], tool === 'publish' || tool === 'import');
       const id = session.sessionId;
       const url = uiUrl(id);
       switch (tool) {
@@ -1646,6 +1648,33 @@ function buildRouter(deps: Deps): Router {
                 renderGaps(plan, 20, projectFor(session).planCheck),
               ),
           );
+          return;
+        }
+
+        case 'export': {
+          // The file is written by the MCP server, beside the agent: a remote daemon cannot reach the repository.
+          if (!session.plan) throw new PlanError('No plan yet. Publish one with harness_plan_publish.');
+          reply(true, exportFile(session.plan, { project: projectFor(session) }));
+          return;
+        }
+
+        case 'import': {
+          const file = String(body['file'] ?? 'the file');
+          const { plan } = store.publishPlan(id, planFromExport(String(body['text'] ?? '')));
+          revealUi(session);
+          const tasks = countTasks(plan);
+          const lead = `[cc-harness] Imported "${plan.title}" from ${file}`;
+          if (body['build'] === false || !tasks.total) {
+            reply(true, `${lead}. It is not submitted: build it with harness_plan_advance {to: "build", user_said: "…"} when the user says so.`);
+            return;
+          }
+          try {
+            // The plan was finalized where it was exported; importing it to build is the go-ahead.
+            reply(true, `${lead}.\n\n${advancePlan(store.get(id) ?? session, { to: 'build', user_said: `Build the plan imported from ${file}` })}`);
+          } catch (err) {
+            if (!(err instanceof PlanError)) throw err;
+            reply(true, `${lead}, but it could not be submitted: ${err.message}`);
+          }
           return;
         }
 

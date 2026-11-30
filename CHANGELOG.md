@@ -5,6 +5,9 @@
 - One session can keep many plans: every tool takes `plan: "<name>"` (a publish with a new name starts it).
   `harness_plans` lists them with their progress, and `harness_task_report` records progress on many tasks across plans
   in one call. Who delegates and who reports is left to the user's own setup.
+- Plan here, build elsewhere: `harness_plan_export {file}` writes the plan to a Markdown file to commit (e.g.
+  `docs/<plan>.md`), ending with the plan's data in a comment. A cloud agent runs `harness_plan_import {file}` on it:
+  the plan is published exactly as written and submitted, and the reply is the build handoff.
 
 ## 0.4.0
 

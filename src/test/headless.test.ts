@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { confirmDesign, planPhase, publishPlan, publishTasks } from '../shared/plan.ts';
 import { diagramMermaid, mermaidText, tasksMermaid } from '../shared/mermaid.ts';
-import { headlessPage, headlessText } from '../daemon/render.ts';
+import { exportFile, headlessPage, headlessText, planFromExport } from '../daemon/render.ts';
 import { planDocument, planOf, planPage, type WrittenPlan } from '../artifact/render.ts';
 import type { Diagram, Plan, PlanInput } from '../shared/types.ts';
 
@@ -150,4 +150,27 @@ test('the daemon writes its plan into the built page, where nothing in it can cl
   assert.equal(data.agent, 'Claude');
   assert.equal(data.changes, undefined, 'the change log stays out');
   assert.equal(planOf(data), data, 'a stored plan is drawn as it is');
+});
+
+test('an exported plan file imports as the same plan: ids, links, dependencies, statuses (#import)', () => {
+  const nested: PlanInput = {
+    ...INPUT,
+    summary: 'A tricky --> summary with <tags>.',
+    tasks: [
+      { id: 'client', title: 'Cache client', status: 'done', note: 'shipped', branch: 'cache' },
+      { id: 'wire', title: 'Wire into API', dependsOn: ['client'], subtasks: [{ id: 'route', title: 'Route', review: 'none' }] },
+    ],
+  };
+  const plan = publishPlan(null, nested, 1000).plan;
+  const file = exportFile(plan);
+  assert.match(file, /^# Add a cache/);
+  const again = publishPlan(null, planFromExport(file), 1000).plan;
+  const shape = (p: Plan) => ({
+    summary: p.summary,
+    diagrams: p.diagrams.map(({ nodes, edges, title }) => ({ title, nodes, edges })),
+    tasks: p.tasks.map(({ updatedAt: _u, ...t }) => t),
+  });
+  assert.deepEqual(shape(again), shape(plan));
+  assert.throws(() => planFromExport('# just markdown'), /carries no Coplan plan/);
+  assert.throws(() => planFromExport('<!-- coplan:plan\n{nope\n-->'), /not valid JSON/);
 });

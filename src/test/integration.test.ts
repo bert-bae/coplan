@@ -2307,3 +2307,28 @@ test('one session keeps many plans, and progress on many of them is recorded in 
   assert.equal((await sessionFor(`${id}~auth`)).plan!.tasks[0]!.status, 'in_progress');
   assert.equal((await sessionFor(id)).plan!.tasks[0]!.status, 'done');
 });
+
+test('a plan exported in one session imports into another and is submitted to build (#import)', async () => {
+  const [from, to] = ['export-local', 'import-cloud'];
+  await hookFor(from, 'SessionStart', { start_reason: 'startup' });
+  await hookFor(to, 'SessionStart', { start_reason: 'startup' });
+  await mcpFor(from, 'publish', {
+    title: 'Ship import',
+    mode: 'tasklist',
+    summary: 'Plan here, build there.',
+    tasks: [
+      { id: 'a', title: 'First', detail: 'Do the first thing.' },
+      { id: 'b', title: 'Second', detail: 'Then the next.', dependsOn: ['a'] },
+    ],
+  });
+  const file = await mcpFor(from, 'export');
+  assert.equal(file['ok'], true);
+  const out = await mcpFor(to, 'import', { file: 'docs/ship-import.md', text: file['text'] });
+  assert.equal(out['ok'], true, String(out['text']));
+  assert.match(String(out['text']), /Imported "Ship import" from docs\/ship-import\.md\.\n\n\[cc-harness\] Submitted the plan/);
+  const plan = (await sessionFor(to)).plan!;
+  assert.deepEqual(plan.tasks.map((t) => [t.id, t.dependsOn ?? []]), [['a', []], ['b', ['a']]]);
+  assert.ok(plan.submission, 'submitted');
+  const bad = await mcpFor(to, 'import', { text: '# no plan here' });
+  assert.match(String(bad['text']), /carries no Coplan plan/);
+});
