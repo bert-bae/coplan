@@ -2372,6 +2372,18 @@ button.dash-chev:hover { color: var(--text-primary); background: var(--surface-h
 .dash-items .dash-text { color: var(--text-primary); }
 .dash-items .pill { justify-self: start; }
 
+/* No word for hours and never ended: greyed, and out of the inbox. */
+.dash-group.is-stale .dash-title { color: var(--text-tertiary); }
+.dash-group.is-stale .dash-progress, .dash-group.is-stale .status-pill { opacity: 0.6; }
+.pill.is-stale { align-self: flex-start; border-style: dashed; color: var(--text-tertiary); }
+
+.dash-recent { display: flex; align-items: baseline; gap: var(--sp-3); font-size: var(--fs-sm); color: var(--text-secondary); }
+.dash-recent h2 { font-size: var(--fs-micro); font-weight: 650; letter-spacing: 0.05em; text-transform: uppercase; color: var(--text-tertiary); }
+.dash-recent ul { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-4); list-style: none; margin: 0; padding: 0; min-width: 0; }
+.dash-recent li { display: flex; align-items: baseline; gap: var(--sp-2); min-width: 0; }
+.dash-recent .link { font-weight: 600; color: var(--text-primary); text-align: left; }
+.dash-recent .dash-age { color: var(--text-tertiary); }
+
 /* A phone: each plan is a card, in the same order, its action full width. */
 @media (max-width: 640px) {
   .view.dashboard { padding: var(--sp-3); }
@@ -2392,6 +2404,10 @@ button.dash-chev:hover { color: var(--text-primary); background: var(--surface-h
   .dash-items li { grid-template-columns: 1fr auto; }
   .dash-items li .pill { grid-column: 1 / -1; }
   .dash-items li .dash-age { display: none; }
+  .dash-recent { flex-direction: column; gap: var(--sp-1); }
+  .dash-recent ul { flex-direction: column; }
+  .dash-recent li { flex-wrap: wrap; column-gap: var(--sp-2); row-gap: 0; }
+  .dash-recent .link { flex-basis: 100%; }
 }
 .dash-link {
   display: flex; align-items: center; justify-content: space-between; width: 100%;

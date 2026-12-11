@@ -5,7 +5,7 @@ import { ProgressBar } from '../components/Progress.tsx';
 import { EmptyState } from '../components/primitives.tsx';
 import { ThemeToggle } from '../components/ThemeToggle.tsx';
 import { classNames, relativeTime } from '../lib/format.ts';
-import { PLAN_STATUS, statusTitle, summaryFacts } from '../lib/status.ts';
+import { needsYou, PLAN_STATUS, possiblyStale, statusTitle, statusWords, summaryFacts } from '../lib/status.ts';
 import { agentInfo } from '../../shared/agents.ts';
 import { PLAN_STATUSES, type AttentionItem, type PlanStatus, type SessionSummary } from '../../shared/types.ts';
 
@@ -26,7 +26,7 @@ type Filter = 'needs' | 'all' | PlanStatus;
 
 /** Oldest wait first; plans waiting on nothing after, most recently active first. */
 export function dashboardOrder(sessions: SessionSummary[]): SessionSummary[] {
-  const oldest = (s: SessionSummary) => s.attention[0]?.since ?? Infinity;
+  const oldest = (s: SessionSummary) => needsYou(s)[0]?.since ?? Infinity;
   return [...sessions].sort((a, b) => oldest(a) - oldest(b) || b.updatedAt - a.updatedAt);
 }
 
@@ -57,9 +57,10 @@ export function DashboardView({ toggle, error }: { toggle?: ReactNode; error?: s
   const sessions = listedSessions(useStore((s) => s.sessions), null);
   const [filter, setFilter] = useState<Filter>('needs');
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
-  const needing = sessions.filter((s) => s.attention.length > 0);
+  const needing = sessions.filter((s) => needsYou(s).length > 0);
   const items = needing.reduce((n, s) => n + s.attention.length, 0);
   const oldest = Math.min(...needing.map((s) => s.attention[0]!.since));
+  const recent = [...sessions].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, RECENT);
   const machines = new Set(sessions.map((s) => s.machine ?? '')).size;
   const shown = dashboardOrder(filter === 'needs' ? needing : filter === 'all' ? sessions : filterByStatus(sessions, filter));
 
@@ -157,22 +158,42 @@ export function DashboardView({ toggle, error }: { toggle?: ReactNode; error?: s
           ))}
         </div>
       )}
+
+      <section className="dash-recent" aria-label="Recent">
+        <h2>Recent</h2>
+        <ul>
+          {recent.map((s) => (
+            <li key={s.sessionId}>
+              <button type="button" className="link" onClick={() => void store.selectSession(s.sessionId)}>
+                {sessionName(s)}
+              </button>
+              <span className="dash-recent-what">{statusWords(summaryFacts(s), agentInfo(s.agent).name)}</span>
+              <span className="dash-age">{relativeTime(s.updatedAt)}</span>
+            </li>
+          ))}
+        </ul>
+      </section>
     </div>
   );
 }
 
+/** How many plans the Recent line lists. */
+const RECENT = 4;
+
 function PlanRow({ session, open, onToggle }: { session: SessionSummary; open: boolean; onToggle: () => void }) {
   const facts = summaryFacts(session);
   const agent = agentInfo(session.agent);
-  const [first] = session.attention;
-  const many = session.attention.length > 1;
+  const stale = possiblyStale(session);
+  const attention = needsYou(session);
+  const [first] = attention;
+  const many = attention.length > 1;
   const listId = `dash-items-${session.sessionId}`;
   return (
-    <div className={classNames('dash-group', first && 'is-waiting', open && 'is-open')} role="rowgroup">
+    <div className={classNames('dash-group', first && 'is-waiting', open && 'is-open', stale && 'is-stale')} role="rowgroup">
       <div className="dash-row" role="row">
         <span className="dash-plan" role="cell">
           {many ? (
-            <button type="button" className="dash-chev" aria-expanded={open} aria-controls={listId} aria-label={`${open ? 'Hide' : 'Show'} the ${session.attention.length} items for ${sessionName(session)}`} onClick={onToggle}>
+            <button type="button" className="dash-chev" aria-expanded={open} aria-controls={listId} aria-label={`${open ? 'Hide' : 'Show'} the ${attention.length} items for ${sessionName(session)}`} onClick={onToggle}>
               <span aria-hidden="true">{open ? '▾' : '▸'}</span>
             </button>
           ) : (
@@ -187,13 +208,17 @@ function PlanRow({ session, open, onToggle }: { session: SessionSummary; open: b
           {first ? (
             <>
               <span className="dash-kinds">
-                <span className={classNames('pill', `is-${KIND[first.kind].tone}`)}>{many ? `${session.attention.length} items` : KIND[first.kind].label}</span>
+                <span className={classNames('pill', `is-${KIND[first.kind].tone}`)}>{many ? `${attention.length} items` : KIND[first.kind].label}</span>
                 <span className="dash-age">{relativeTime(first.since)}</span>
               </span>
               <span className="dash-text" title={first.text}>
                 {first.text}
               </span>
             </>
+          ) : stale ? (
+            <span className="pill is-stale" title="No word from the agent for over 12 hours, and the session never ended: it may have stopped without saying so. Open it to check, or delete it from the session list.">
+              Possibly stale
+            </span>
           ) : (
             <span className="dash-none">—</span>
           )}
@@ -235,7 +260,7 @@ function PlanRow({ session, open, onToggle }: { session: SessionSummary; open: b
       </div>
       {many && open && (
         <ul className="dash-items" id={listId} aria-label={`What ${sessionName(session)} needs from you`}>
-          {session.attention.map((item, i) => (
+          {attention.map((item, i) => (
             <li key={`${item.kind}:${item.target.itemId ?? i}`}>
               <span className={classNames('pill', `is-${KIND[item.kind].tone}`)}>{KIND[item.kind].label}</span>
               <span className="dash-text" title={item.text}>

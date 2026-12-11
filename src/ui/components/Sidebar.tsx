@@ -5,7 +5,7 @@ import { classNames, relativeTime } from '../lib/format.ts';
 import { isComposing } from '../lib/keys.ts';
 import { agentInfo } from '../../shared/agents.ts';
 import { PLAN_STATUSES, type PlanStatus, type SessionSummary } from '../../shared/types.ts';
-import { PLAN_STATUS, statusTitle, summaryFacts } from '../lib/status.ts';
+import { needsYou, PLAN_STATUS, statusTitle, summaryFacts } from '../lib/status.ts';
 
 /** What the agent session behind the plan is doing. */
 const SESSION_STATE_LABEL: Record<string, string> = {
@@ -115,7 +115,7 @@ export function Sidebar() {
 
 /** The home page's entry: on it when no session is open, with how much waits on the user. */
 function DashboardLink({ current, sessions }: { current: string | null; sessions: SessionSummary[] }) {
-  const waiting = sessions.reduce((n, s) => n + s.attention.length, 0);
+  const waiting = sessions.reduce((n, s) => n + needsYou(s).length, 0);
   return (
     <button
       type="button"

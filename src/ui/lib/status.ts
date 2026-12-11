@@ -101,3 +101,15 @@ export function statusWords(facts: StatusFacts, agent: string): string {
   const detail = statusDetail(facts, agent);
   return `${PLAN_STATUS[facts.planStatus].label}${detail ? ` · ${detail}` : ''}`;
 }
+
+/** No word from a session for this long, and it never ended: its agent most likely died without saying so. */
+export const STALE_MS = 12 * 60 * 60_000;
+
+export function possiblyStale(s: SessionSummary, now = Date.now()): boolean {
+  return s.status !== 'ended' && now - s.updatedAt > STALE_MS;
+}
+
+/** What a session waits on the user for; nothing, once it looks abandoned, so a dead agent does not sit in the inbox. */
+export function needsYou(s: SessionSummary, now = Date.now()): SessionSummary['attention'] {
+  return possiblyStale(s, now) ? [] : s.attention;
+}

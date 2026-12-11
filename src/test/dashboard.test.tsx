@@ -14,6 +14,7 @@ const { render, fireEvent, cleanup, act, screen, within } = await import('@testi
 const { App } = await import('../ui/App.tsx');
 const { store } = await import('../ui/store.ts');
 const { dashboardOrder } = await import('../ui/views/DashboardView.tsx');
+const { needsYou, possiblyStale, STALE_MS } = await import('../ui/lib/status.ts');
 
 const NOW = Date.now();
 const item = (kind: AttentionItem['kind'], text: string, ago: number, target: AttentionItem['target'] = { tab: 'overview' }): AttentionItem => ({ kind, text, since: NOW - ago, target });
@@ -120,6 +121,35 @@ test('a plan with several items opens to list each, with its own action', async 
   assert.deepEqual(opened, ['older'], 'the plan opens');
   assert.equal(store.getState().tab, 'tasks', 'on the tab the item lives on');
   assert.equal(store.getState().focusTarget, 'task:t2', 'at the task');
+});
+
+test('a session silent for hours that never ended is possibly stale, and no longer counts as needing you', () => {
+  const waiting = summary('w', 'Waiting', [item('question', 'Which TTL?', 60_000)]);
+  assert.equal(possiblyStale(waiting, NOW), false);
+  const silent = { ...waiting, updatedAt: NOW - STALE_MS - 1 };
+  assert.equal(possiblyStale(silent, NOW), true);
+  assert.deepEqual(needsYou(silent, NOW), [], 'a dead agent does not sit in the inbox');
+  assert.equal(possiblyStale({ ...silent, status: 'ended' }, NOW), false, 'an ended session is just over');
+  assert.equal(possiblyStale({ ...waiting, updatedAt: NOW - STALE_MS + 60_000 }, NOW), false, 'not before the hours are up');
+});
+
+test('a stale plan is greyed under All, and the Recent line lists the latest plans with what they are doing', async () => {
+  const stale = summary('stale', 'Abandoned plan', [item('question', 'Still there?', STALE_MS + 3_600_000)], { updatedAt: NOW - STALE_MS - 3_600_000 });
+  const live = summary('live', 'Live plan', [], { phase: 'building', planStatus: 'in_progress', current: 'Wire into API', updatedAt: NOW - 1000 });
+  stubFetch((route) => (route.startsWith('/api/sessions') ? { sessions: [stale, live], version: 'test' } : { ok: true }));
+  render(<App />);
+  await act(async () => {
+    await store.init();
+  });
+  assert.deepEqual(rows(), [], 'Needs you leaves it out');
+  assert.equal(document.querySelector('.dash-needs'), null);
+  assert.ok(screen.getByText('Nothing needs you', { selector: '.pill' }));
+  fireEvent.click(within(screen.getByRole('group', { name: 'Show plans' })).getByRole('button', { name: /^All/ }));
+  const row = document.querySelector('.dash-group.is-stale');
+  assert.match(row?.textContent ?? '', /Abandoned plan.*Possibly stale/);
+  assert.doesNotMatch(row?.textContent ?? '', /Still there/, 'its question is not shown as waiting');
+  const recent = within(screen.getByRole('region', { name: 'Recent' }));
+  assert.deepEqual(recent.getAllByRole('listitem').map((li) => li.querySelector('.dash-recent-what')?.textContent), ['In progress · on Wire into API', 'Planning']);
 });
 
 test('the rail leads back to the dashboard from a plan', async () => {
