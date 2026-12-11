@@ -131,3 +131,35 @@ test('a browser signs in with a key it types, and each miss makes it wait longer
     await server.stop();
   }
 });
+
+test('behind a trusted proxy, the page needs no key, but only with the proxy secret, and agents still do', async () => {
+  const SECRET = 'proxy-secret-0123456789';
+  const server = await selfHosted({ COPLAN_TOKEN: 'k1', COPLAN_TRUSTED_PROXY_HEADER: 'Remote-User', COPLAN_PROXY_SECRET: SECRET });
+  try {
+    const sessions = (headers: Record<string, string>) => server.call('/api/sessions', { headers });
+    const ok = await sessions({ 'remote-user': 'ada@example.com', 'x-coplan-proxy-secret': SECRET });
+    assert.equal(ok.status, 200);
+    assert.equal(((await ok.json()) as { user: string }).user, 'ada@example.com', 'the page is told who signed in');
+    assert.equal((await sessions({ 'remote-user': 'ada@example.com' })).status, 401, 'the header alone is anyone');
+    assert.equal((await sessions({ 'remote-user': 'ada@example.com', 'x-coplan-proxy-secret': 'wrong' })).status, 401);
+    assert.equal((await sessions({ 'x-coplan-proxy-secret': SECRET })).status, 401, 'the secret alone names no one');
+    const asProxy = { 'remote-user': 'ada@example.com', 'x-coplan-proxy-secret': SECRET, 'content-type': 'application/json' };
+    assert.equal((await server.call('/mcp/plan_read', { method: 'POST', headers: asProxy, body: '{}' })).status, 401, 'MCP still needs a key');
+    assert.equal((await server.call('/hook/SessionStart', { method: 'POST', headers: asProxy, body: '{}' })).status, 401, 'and so do hooks');
+    assert.equal((await sessions({ authorization: 'Bearer k1' })).status, 200, 'and a key still works');
+  } finally {
+    await server.stop();
+  }
+});
+
+test('a daemon told to trust a proxy header without a secret refuses to start', async () => {
+  const { spawnSync } = await import('node:child_process');
+  const { resolve } = await import('node:path');
+  const run = spawnSync(process.execPath, [resolve(import.meta.dirname, '..', 'daemon', 'main.js')], {
+    env: { ...process.env, CC_HARNESS_HOME: '/nonexistent-coplan-home', COPLAN_TOKEN: 'k1', COPLAN_TRUSTED_PROXY_HEADER: 'Remote-User', COPLAN_PROXY_SECRET: '' },
+    encoding: 'utf8',
+    timeout: 10_000,
+  });
+  assert.equal(run.status, 1);
+  assert.match(run.stderr, /COPLAN_PROXY_SECRET/);
+});

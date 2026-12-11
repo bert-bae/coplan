@@ -84,6 +84,11 @@ const MAX_OPS = 200;
  * ------------------------------------------------------------------ */
 
 async function main(): Promise<void> {
+  if (PROXY_HEADER && (!PROXY_SECRET || PROXY_SECRET.length < 16)) {
+    // Without the secret, anyone who reaches the port could name themselves in the header.
+    process.stderr.write('COPLAN_TRUSTED_PROXY_HEADER needs COPLAN_PROXY_SECRET (16 characters or more), sent by the proxy in X-Coplan-Proxy-Secret\n');
+    process.exit(1);
+  }
   process.on('uncaughtException', (err) => log(`uncaught: ${err?.stack ?? err}`));
   process.on('unhandledRejection', (err) => log(`unhandled rejection: ${(err as Error)?.stack ?? String(err)}`));
   ensureHome();
@@ -216,6 +221,10 @@ let boundPort = 0;
  */
 const BIND_HOST = process.env['COPLAN_BIND']?.trim() || '127.0.0.1';
 const SELF_HOSTED = process.env['COPLAN_SELF_HOSTED'] === '1';
+/** Trusted-proxy mode: the header an identity-aware proxy puts the signed-in
+ *  user in, believed only beside the secret only that proxy sends. */
+const PROXY_HEADER = process.env['COPLAN_TRUSTED_PROXY_HEADER']?.trim().toLowerCase() || null;
+const PROXY_SECRET = process.env['COPLAN_PROXY_SECRET']?.trim() || null;
 /** COPLAN_PUBLIC_URL, comma-separated if the page is reached at more than one address (a tunnel on another local port, a proxy). The first is the one links use. */
 const PUBLIC_ORIGINS = (process.env['COPLAN_PUBLIC_URL'] ?? '').split(',').flatMap((u) => {
   try {
@@ -504,6 +513,8 @@ function sameOrigin(origin: string): boolean {
  * and so does /api/login, which trades a browser-opened link's for the token.
  */
 function authorized(req: http.IncomingMessage, url: URL, token: string): boolean {
+  // The page and its API, never hooks or MCP: agents always hold a key.
+  if (proxyUser(req) && url.pathname.startsWith('/api/')) return true;
   const header = req.headers.authorization ?? '';
   if (header.startsWith('Bearer ') && [token, ...extraTokens].some((t) => sameSecret(header.slice(7), t))) return true;
   if (req.method === 'GET' && url.pathname === '/api/events') return redeemTicket(streamTickets, url.searchParams.get('ticket'));
@@ -544,6 +555,15 @@ const loginMisses = new Map<string, { count: number; until: number }>();
 const MAX_LOGIN_WAIT_MS = 60_000;
 /** Bounds the table: a flood of addresses cannot grow it without end. */
 const MAX_LOGIN_ADDRESSES = 10_000;
+
+/** Who an identity-aware proxy says is signing in, if this daemon trusts one and the request carries its secret. */
+function proxyUser(req: http.IncomingMessage): string | null {
+  if (!PROXY_HEADER || !PROXY_SECRET) return null;
+  const secret = req.headers['x-coplan-proxy-secret'];
+  if (typeof secret !== 'string' || !sameSecret(secret, PROXY_SECRET)) return null;
+  const user = req.headers[PROXY_HEADER];
+  return typeof user === 'string' && user.trim() ? user.trim().slice(0, 200) : null;
+}
 
 /** The other keys a self-hosted daemon accepts (COPLAN_TOKEN, after its first). */
 const extraTokens = new Set<string>();
@@ -757,7 +777,7 @@ function buildRouter(deps: Deps): Router {
 
   /* --------------------------- Sessions ---------------------------- */
 
-  router.get('/api/sessions', (ctx) => json(ctx.res, 200, { sessions: store.summaries(), version: VERSION }));
+  router.get('/api/sessions', (ctx) => json(ctx.res, 200, { sessions: store.summaries(), version: VERSION, user: proxyUser(ctx.req) }));
 
   /** The session, and how its repository counts each plan-check rule, so
    *  the canvas marks the gaps the check would list — and not those it

@@ -45,6 +45,8 @@ export interface Toast {
 
 export interface UiState {
   sessions: SessionSummary[];
+  /** Who the proxy in front of the daemon says is signed in (trusted-proxy mode); null with a key. */
+  user: string | null;
   sessionId: string | null;
   session: SessionState | null;
   /** How the open session's repository counts each plan-check rule
@@ -120,6 +122,7 @@ const initial: UiState = {
   storage: null,
   storageBusy: false,
   restarting: false,
+  user: null,
   saving: 0,
   canvasSaving: false,
   proposalPreview: null,
@@ -230,8 +233,8 @@ class Store {
   async init(): Promise<void> {
     // The token was already taken out of the address bar, by `lib/api.ts`.
     try {
-      const { sessions } = await api.sessions();
-      this.set({ sessions });
+      const { sessions, user } = await api.sessions();
+      this.set({ sessions, user: user ?? null });
       // The daemon's list wins; this browser's own (an older build kept pins
       // only here) is handed up once, if the daemon has none.
       const remote = (await api.pins().catch(() => null))?.pinned;
