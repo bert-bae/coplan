@@ -84,15 +84,16 @@ async function selfHosted(env: Record<string, string>) {
   const { join, resolve } = await import('node:path');
   const { setTimeout: sleep } = await import('node:timers/promises');
   const home = mkdtempSync(join(tmpdir(), 'cc-harness-self-'));
-  const port = 20000 + Math.floor(Math.random() * 20000);
+  const port = Number(env['COPLAN_PORT']) || 20000 + Math.floor(Math.random() * 20000);
   const daemon = spawn(process.execPath, [resolve(import.meta.dirname, '..', 'daemon', 'main.js')], {
-    env: { ...process.env, CC_HARNESS_HOME: home, COPLAN_PORT: String(port), COPLAN_SELF_HOSTED: '1', ...env },
+    env: { ...process.env, CC_HARNESS_HOME: home, COPLAN_SELF_HOSTED: '1', ...env, COPLAN_PORT: String(port) },
     stdio: 'ignore',
   });
   const call = (route: string, init: RequestInit = {}) => fetch(`http://127.0.0.1:${port}${route}`, init);
   for (let i = 0; i < 50 && !(await call('/health').then((r) => r.ok).catch(() => false)); i++) await sleep(100);
   return {
     call,
+    port,
     log: () => {
       try {
         return readFileSync(join(home, 'daemon.log'), 'utf8');
@@ -146,6 +147,54 @@ test('a one-time code from `coplan url --code` signs a phone in once, in place o
     assert.equal((await login(code)).status, 401, 'good once');
   } finally {
     await server.stop();
+  }
+});
+
+test('`coplan doctor --server` checks a deployment from outside, and says what to fix', async () => {
+  const { spawnSync } = await import('node:child_process');
+  const { resolve } = await import('node:path');
+  const doctor = (...args: string[]) => {
+    const r = spawnSync(process.execPath, [resolve(import.meta.dirname, '..', 'cli', 'main.js'), 'doctor', ...args], { encoding: 'utf8', env: { ...process.env, COPLAN_TOKEN: '', COPLAN_REMOTE: '' } });
+    return { code: r.status, out: r.stdout };
+  };
+  const port = 20000 + Math.floor(Math.random() * 20000);
+  // Reached as 127.0.0.2 like a public host name; it answers only for the one it is told is its own.
+  const server = await selfHosted({ COPLAN_TOKEN: 'k1', COPLAN_BIND: '0.0.0.0', COPLAN_PORT: String(port), COPLAN_PUBLIC_URL: 'http://127.0.0.2' });
+  try {
+    const own = `http://127.0.0.1:${port}`;
+    let r = doctor('--server', own, '--key', 'k1');
+    assert.equal(r.code, 0, r.out);
+    assert.match(r.out, /✓ HTTP on this machine/);
+    assert.match(r.out, /✓ Reachable — Coplan/);
+    assert.match(r.out, /✓ Key — accepted; 0 sessions/);
+    assert.doesNotMatch(r.out, /Proxy sign-in/, 'not checked when proxy mode is off');
+
+    r = doctor('--server', own, '--key', 'nope');
+    assert.equal(r.code, 1);
+    assert.match(r.out, /✗ Key — refused: use one of the keys in the server's COPLAN_TOKEN/);
+
+    r = doctor('--server', `http://127.0.0.3:${port}`, '--key', 'k1');
+    assert.equal(r.code, 1);
+    assert.match(r.out, /✗ Reachable — Coplan refused the host name 127\.0\.0\.3: set COPLAN_PUBLIC_URL=http:\/\/127\.0\.0\.3:\d+/);
+
+    // The host name is right, but its origin is not: the port is missing from COPLAN_PUBLIC_URL.
+    r = doctor('--server', `http://127.0.0.2:${port}`, '--key', 'k1');
+    assert.equal(r.code, 1);
+    assert.match(r.out, /✗ Browser writes — refused from http:\/\/127\.0\.0\.2:\d+: set COPLAN_PUBLIC_URL to exactly/);
+
+    r = doctor('--server', `http://127.0.0.1:${port + 1}`);
+    assert.equal(r.code, 1);
+    assert.match(r.out, /✗ Reachable — no answer \(ECONNREFUSED\)/);
+  } finally {
+    await server.stop();
+  }
+  const proxied = await selfHosted({ COPLAN_TOKEN: 'k1', COPLAN_TRUSTED_PROXY_HEADER: 'Remote-User', COPLAN_PROXY_SECRET: 'proxy-secret-0123456789' });
+  try {
+    const r = doctor('--server', `http://127.0.0.1:${proxied.port}`, '--key', 'k1');
+    assert.equal(r.code, 0, 'keys still work, so it warns rather than fails');
+    assert.match(r.out, /! Proxy sign-in — on in Coplan, but this request reached it without the edge's identity \(401\)/);
+  } finally {
+    await proxied.stop();
   }
 });
 

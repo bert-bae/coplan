@@ -10,7 +10,7 @@ import { readFileSync, existsSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { readLock, readLiveLock, readLockState, readVerifiedLock, probeLock, isPidAlive, baseUrl, remoteLock, paths, ensureDaemon, DAEMON_ENTRY } from '../shared/paths.ts';
-import { runDoctor } from './doctor.ts';
+import { runDoctor, runServerDoctor } from './doctor.ts';
 import { runCheck } from './check.ts';
 import { runInit } from './init.ts';
 import { runSetup } from './setup.ts';
@@ -324,8 +324,8 @@ const commands: Record<string, (args: string[]) => Promise<number>> = {
     return 0;
   },
 
-  async doctor() {
-    return runDoctor();
+  async doctor(args) {
+    return args.includes('--server') ? runServerDoctor(args) : runDoctor();
   },
 
   /** Run a stage's checks from the repository's .coplan/config.json. */
@@ -426,6 +426,8 @@ usage: coplan <command>
   url --code print a one-time code to sign in on another device (a phone)
   logs       tail the daemon log
   doctor     verify the plugin wiring end to end
+  doctor --server <url> [--key <key>]
+             check a self-hosted server from here: TLS, reachable, key, host and origin, proxy sign-in
   check [implement|review|final] [--since commit] [--files a,b] [--base ref] [--all] [--skip name]... [--list] [--json]
              run that stage's checks from .coplan/config.json (default: review),
              only those for what changed: since --since, else since the last

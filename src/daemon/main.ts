@@ -804,7 +804,7 @@ function buildRouter(deps: Deps): Router {
 
   /* --------------------------- Sessions ---------------------------- */
 
-  router.get('/api/sessions', (ctx) => json(ctx.res, 200, { sessions: store.summaries(), version: VERSION, user: proxyUser(ctx.req) }));
+  router.get('/api/sessions', (ctx) => json(ctx.res, 200, { sessions: store.summaries(), version: VERSION, user: proxyUser(ctx.req), proxy: Boolean(PROXY_HEADER) }));
 
   /** The session, and how its repository counts each plan-check rule, so
    *  the canvas marks the gaps the check would list — and not those it
