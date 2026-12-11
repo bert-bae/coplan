@@ -1,19 +1,65 @@
 # Self-hosted Coplan: `COPLAN_TOKEN=$(openssl rand -hex 24) docker compose up -d --build`
 # (or put it in a .env file beside this one). docs/SELF-HOSTING.md has the rest.
+# Public HTTPS, optional (set COPLAN_PUBLIC_URL=https://<your domain> with either):
+#   docker compose --profile caddy up -d         Caddy, Let's Encrypt for COPLAN_DOMAIN
+#   docker compose --profile cloudflared up -d   Cloudflare Tunnel with TUNNEL_TOKEN
 services:
   coplan:
     build: .
     restart: unless-stopped
     environment:
-      COPLAN_TOKEN: ${COPLAN_TOKEN:?set COPLAN_TOKEN: the key every client sends}
+      COPLAN_TOKEN: "${COPLAN_TOKEN:?set COPLAN_TOKEN: the key every client sends}"
       # Set to the address your browser and clients use if it is not
       # http://127.0.0.1:4321 (a reverse proxy, a Tailscale name).
+      # Behind Caddy or a tunnel it must be https://<your domain>, or the
+      # Host and Origin checks refuse every request.
       COPLAN_PUBLIC_URL: ${COPLAN_PUBLIC_URL:-}
+      # Trusted-proxy mode: the header carrying the signed-in user
+      # (e.g. Cf-Access-Authenticated-User-Email, Remote-User), and the secret
+      # the proxy sends in X-Coplan-Proxy-Secret.
+      COPLAN_TRUSTED_PROXY_HEADER: ${COPLAN_TRUSTED_PROXY_HEADER:-}
+      COPLAN_PROXY_SECRET: ${COPLAN_PROXY_SECRET:-}
     ports:
       # Loopback only: reach it through an SSH tunnel or a reverse proxy.
       # Change to "4321:4321" only on a network you trust.
       - "127.0.0.1:4321:4321"
     volumes:
       - coplan-data:/data
+
+  caddy:
+    image: caddy:2
+    profiles: [caddy]
+    restart: unless-stopped
+    depends_on: [coplan]
+    # Compose checks ${VAR:?} even for profiles not in use, so check here.
+    command:
+      - sh
+      - -c
+      - '[ -n "$$COPLAN_DOMAIN" ] || { echo "set COPLAN_DOMAIN: the name Caddy gets a certificate for" >&2; exit 1; }; exec caddy run --config /etc/caddy/Caddyfile --adapter caddyfile'
+    environment:
+      COPLAN_DOMAIN: ${COPLAN_DOMAIN:-}
+      COPLAN_PROXY_SECRET: ${COPLAN_PROXY_SECRET:-}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    profiles: [cloudflared]
+    restart: unless-stopped
+    depends_on: [coplan]
+    # The tunnel's public hostname points at http://coplan:4321 (Cloudflare dashboard).
+    command: tunnel --no-autoupdate run
+    environment:
+      # Required: cloudflared refuses to start without it.
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:-}
+
 volumes:
   coplan-data:
+  caddy-data:
+  caddy-config:
