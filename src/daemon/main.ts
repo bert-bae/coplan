@@ -538,7 +538,7 @@ async function keyLogin(req: http.IncomingMessage, res: http.ServerResponse, tok
   }
   const { key } = await readJson<{ key?: unknown }>(req);
   const given = typeof key === 'string' ? key.trim() : '';
-  const match = given && given.length <= 512 ? [token, ...extraTokens].find((t) => sameSecret(given, t)) : undefined;
+  const match = given && given.length <= 512 ? ([token, ...extraTokens].find((t) => sameSecret(given, t)) ?? (redeemCode(given) ? token : undefined)) : undefined;
   if (match) {
     loginMisses.delete(from);
     json(res, 200, { token: match });
@@ -548,7 +548,7 @@ async function keyLogin(req: http.IncomingMessage, res: http.ServerResponse, tok
   const wait = Math.min(MAX_LOGIN_WAIT_MS, 1000 * 2 ** (count - 1));
   if (loginMisses.size >= MAX_LOGIN_ADDRESSES) for (const [a, m] of loginMisses) if (m.until <= now) loginMisses.delete(a);
   if (loginMisses.size < MAX_LOGIN_ADDRESSES) loginMisses.set(from, { count, until: now + wait });
-  json(res, 401, { error: "That key didn't match.", retryAfter: Math.ceil(wait / 1000) });
+  json(res, 401, { error: "That key or code didn't match.", retryAfter: Math.ceil(wait / 1000) });
 }
 
 const loginMisses = new Map<string, { count: number; until: number }>();
@@ -587,6 +587,31 @@ function issueTicket(tickets: Map<string, number>): string {
   const ticket = randomBytes(18).toString('hex');
   tickets.set(ticket, now + TICKET_MS);
   return ticket;
+}
+
+/**
+ * A short code from `coplan url --code`, typed into the sign-in page on a
+ * phone in place of the key: 40 random bits in letters that cannot be misread,
+ * good once, for five minutes. A miss costs the same backoff as a wrong key.
+ */
+const loginCodes = new Map<string, number>();
+const CODE_MS = 5 * 60_000;
+const CODE_LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+function issueCode(): string {
+  const now = Date.now();
+  for (const [c, expires] of loginCodes) if (expires < now) loginCodes.delete(c);
+  const code = [...randomBytes(8)].map((b) => CODE_LETTERS[b % 32]).join('');
+  loginCodes.set(code, now + CODE_MS);
+  return `${code.slice(0, 4)}-${code.slice(4)}`;
+}
+
+function redeemCode(given: string): boolean {
+  const code = given.toUpperCase().replace(/[\s-]/g, '');
+  if (code.length !== 8) return false;
+  const expires = loginCodes.get(code);
+  loginCodes.delete(code);
+  return expires !== undefined && expires >= Date.now();
 }
 
 function redeemTicket(tickets: Map<string, number>, ticket: string | null): boolean {
@@ -772,6 +797,8 @@ function buildRouter(deps: Deps): Router {
   router.post('/api/events/ticket', (ctx) => json(ctx.res, 200, { ticket: issueTicket(streamTickets) }));
   /** A ticket for a link the CLI opens in a browser, where the token would be on a command line. */
   router.post('/api/login/ticket', (ctx) => json(ctx.res, 200, { ticket: issueTicket(loginTickets) }));
+  /** A short code to type into the sign-in page on another device (`coplan url --code`). */
+  router.post('/api/login/code', (ctx) => json(ctx.res, 200, { code: issueCode(), expiresInMinutes: CODE_MS / 60_000 }));
   /** Reached only with a login ticket, or the token itself (see `authorized`). */
   router.post('/api/login', (ctx) => json(ctx.res, 200, { token }));
 

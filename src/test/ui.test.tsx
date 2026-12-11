@@ -1612,9 +1612,9 @@ test('a page without the harness key asks for one, and says where to get it', as
     await store.init();
   });
   assert.ok(screen.getByText('Sign in to this server'));
-  assert.ok(screen.getByLabelText('Key'));
+  assert.ok(screen.getByLabelText('Key or code'));
   assert.match(document.body.textContent ?? '', /COPLAN_TOKEN/);
-  assert.match(document.body.textContent ?? '', /coplan url/);
+  assert.match(document.body.textContent ?? '', /coplan url --code/);
 });
 
 test('a snapshot from Claude replaces the plan and says so', async () => {

@@ -56,10 +56,10 @@ export function SignIn() {
         </div>
         <h1>Sign in to this server</h1>
         <p className="signin-hint">
-          Paste a key from this server's <code>COPLAN_TOKEN</code>, or open the link <code>coplan url</code> prints.
+          Paste a key from this server's <code>COPLAN_TOKEN</code>, or type the one-time code <code>coplan url --code</code> prints on the server.
         </p>
         <label className="field">
-          Key
+          Key or code
           <input
             ref={field}
             className="input mono"

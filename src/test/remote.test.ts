@@ -118,7 +118,7 @@ test('a browser signs in with a key it types, and each miss makes it wait longer
     assert.equal((await login('wrong-key-1')).body.retryAfter, 1);
     assert.equal((await login('k1')).status, 429, 'even the right key waits out the backoff');
     await sleep(1100);
-    assert.deepEqual(await login('wrong-key-2'), { status: 401, body: { error: "That key didn't match.", retryAfter: 2 } }, 'the wait doubles');
+    assert.deepEqual(await login('wrong-key-2'), { status: 401, body: { error: "That key or code didn't match.", retryAfter: 2 } }, 'the wait doubles');
     await sleep(2100);
     assert.equal((await login(42)).status, 401, 'not a string is a miss');
     await sleep(4100);
@@ -127,6 +127,23 @@ test('a browser signs in with a key it types, and each miss makes it wait longer
     assert.ok(!/wrong-key/.test(server.log()), 'a key typed is never logged');
     // The ticket sign-in a `coplan open` link uses is unchanged.
     assert.equal((await server.call('/api/login?ticket=nope', { method: 'POST' })).status, 401);
+  } finally {
+    await server.stop();
+  }
+});
+
+test('a one-time code from `coplan url --code` signs a phone in once, in place of the key', async () => {
+  const server = await selfHosted({ COPLAN_TOKEN: 'k1,k2' });
+  try {
+    const issue = (headers: Record<string, string>) => server.call('/api/login/code', { method: 'POST', headers });
+    assert.equal((await issue({})).status, 401, 'only a key holder can make one');
+    const { code, expiresInMinutes } = (await (await issue({ authorization: 'Bearer k2' })).json()) as { code: string; expiresInMinutes: number };
+    assert.match(code, /^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/, 'short, in letters that cannot be misread');
+    assert.equal(expiresInMinutes, 5);
+    const login = (key: string) =>
+      server.call('/api/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key }) }).then(async (r) => ({ status: r.status, body: (await r.json()) as { token?: string } }));
+    assert.deepEqual(await login(` ${code.toLowerCase().replace('-', ' ')} `), { status: 200, body: { token: 'k1' } }, 'typed loosely, it trades for the main key');
+    assert.equal((await login(code)).status, 401, 'good once');
   } finally {
     await server.stop();
   }

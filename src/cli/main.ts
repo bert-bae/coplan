@@ -304,6 +304,11 @@ const commands: Record<string, (args: string[]) => Promise<number>> = {
   async url(args) {
     const lock = await ensureDaemon();
     if (!lock) return 1;
+    if (args.includes('--code')) {
+      const { code, expiresInMinutes } = await api<{ code: string; expiresInMinutes: number }>(lock, '/api/login/code', { method: 'POST', body: '{}' });
+      console.log(`${code}\n\nType it into the sign-in page at ${uiUrl(lock)} — good once, for ${expiresInMinutes} minutes.`);
+      return 0;
+    }
     console.log(signedInUrl(lock, args[0] ?? (await currentSession(lock))));
     return 0;
   },
@@ -418,6 +423,7 @@ usage: coplan <command>
              groups: sessions, partial-writes, log, lock
   open [id]  open the UI in a browser
   url  [id]  print the UI url (with auth token)
+  url --code print a one-time code to sign in on another device (a phone)
   logs       tail the daemon log
   doctor     verify the plugin wiring end to end
   check [implement|review|final] [--since commit] [--files a,b] [--base ref] [--all] [--skip name]... [--list] [--json]
