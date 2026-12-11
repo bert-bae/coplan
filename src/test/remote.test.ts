@@ -75,3 +75,59 @@ test('a self-hosted daemon takes each listed key, refuses others, and trusts eac
     rmSync(home, { recursive: true, force: true, maxRetries: 3 });
   }
 });
+
+/** A self-hosted daemon on a free port, for one test: `call` reaches it, `stop` ends it and removes its folder. */
+async function selfHosted(env: Record<string, string>) {
+  const { spawn } = await import('node:child_process');
+  const { mkdtempSync, rmSync, readFileSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join, resolve } = await import('node:path');
+  const { setTimeout: sleep } = await import('node:timers/promises');
+  const home = mkdtempSync(join(tmpdir(), 'cc-harness-self-'));
+  const port = 20000 + Math.floor(Math.random() * 20000);
+  const daemon = spawn(process.execPath, [resolve(import.meta.dirname, '..', 'daemon', 'main.js')], {
+    env: { ...process.env, CC_HARNESS_HOME: home, COPLAN_PORT: String(port), COPLAN_SELF_HOSTED: '1', ...env },
+    stdio: 'ignore',
+  });
+  const call = (route: string, init: RequestInit = {}) => fetch(`http://127.0.0.1:${port}${route}`, init);
+  for (let i = 0; i < 50 && !(await call('/health').then((r) => r.ok).catch(() => false)); i++) await sleep(100);
+  return {
+    call,
+    log: () => {
+      try {
+        return readFileSync(join(home, 'daemon.log'), 'utf8');
+      } catch {
+        return '';
+      }
+    },
+    stop: async () => {
+      daemon.kill();
+      await new Promise((done) => (daemon.exitCode === null ? daemon.once('exit', done) : done(null)));
+      rmSync(home, { recursive: true, force: true, maxRetries: 3 });
+    },
+  };
+}
+
+test('a browser signs in with a key it types, and each miss makes it wait longer', async () => {
+  const { setTimeout: sleep } = await import('node:timers/promises');
+  const server = await selfHosted({ COPLAN_TOKEN: 'k1,k2' });
+  try {
+    const login = (key: unknown) =>
+      server.call('/api/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key }) }).then(async (r) => ({ status: r.status, body: (await r.json()) as { token?: string; retryAfter?: number } }));
+    assert.deepEqual(await login('k2'), { status: 200, body: { token: 'k2' } }, 'any listed key, handed back to keep');
+    assert.equal((await login('wrong-key-1')).body.retryAfter, 1);
+    assert.equal((await login('k1')).status, 429, 'even the right key waits out the backoff');
+    await sleep(1100);
+    assert.deepEqual(await login('wrong-key-2'), { status: 401, body: { error: "That key didn't match.", retryAfter: 2 } }, 'the wait doubles');
+    await sleep(2100);
+    assert.equal((await login(42)).status, 401, 'not a string is a miss');
+    await sleep(4100);
+    assert.deepEqual(await login(' k1 '), { status: 200, body: { token: 'k1' } });
+    assert.equal((await login('wrong-key-3')).body.retryAfter, 1, 'a hit starts the count again');
+    assert.ok(!/wrong-key/.test(server.log()), 'a key typed is never logged');
+    // The ticket sign-in a `coplan open` link uses is unchanged.
+    assert.equal((await server.call('/api/login?ticket=nope', { method: 'POST' })).status, 401);
+  } finally {
+    await server.stop();
+  }
+});

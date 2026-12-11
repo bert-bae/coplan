@@ -465,6 +465,12 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse, route
     }
   }
 
+  // A browser signing in with a key typed into the page: checked here, before the token gate it is trying to pass.
+  if (req.method === 'POST' && url.pathname === '/api/login' && !url.searchParams.has('ticket')) {
+    await keyLogin(req, res, token);
+    return;
+  }
+
   if (!authorized(req, url, token)) {
     text(res, 401, 'unauthorized');
     return;
@@ -504,6 +510,40 @@ function authorized(req: http.IncomingMessage, url: URL, token: string): boolean
   if (req.method === 'POST' && url.pathname === '/api/login') return redeemTicket(loginTickets, url.searchParams.get('ticket'));
   return false;
 }
+
+/**
+ * Sign in with a key typed into the page. Each miss doubles the wait before
+ * the next try from that address, up to a minute; a hit clears it. The key
+ * is never logged.
+ * shortcut: keyed on the socket address, so behind a proxy every client shares one backoff; key it on the proxy's client header if lockouts bite.
+ */
+async function keyLogin(req: http.IncomingMessage, res: http.ServerResponse, token: string): Promise<void> {
+  const from = req.socket.remoteAddress ?? '';
+  const now = Date.now();
+  const missed = loginMisses.get(from);
+  if (missed && missed.until > now) {
+    json(res, 429, { error: 'Too many tries.', retryAfter: Math.ceil((missed.until - now) / 1000) });
+    return;
+  }
+  const { key } = await readJson<{ key?: unknown }>(req);
+  const given = typeof key === 'string' ? key.trim() : '';
+  const match = given && given.length <= 512 ? [token, ...extraTokens].find((t) => sameSecret(given, t)) : undefined;
+  if (match) {
+    loginMisses.delete(from);
+    json(res, 200, { token: match });
+    return;
+  }
+  const count = (missed?.count ?? 0) + 1;
+  const wait = Math.min(MAX_LOGIN_WAIT_MS, 1000 * 2 ** (count - 1));
+  if (loginMisses.size >= MAX_LOGIN_ADDRESSES) for (const [a, m] of loginMisses) if (m.until <= now) loginMisses.delete(a);
+  if (loginMisses.size < MAX_LOGIN_ADDRESSES) loginMisses.set(from, { count, until: now + wait });
+  json(res, 401, { error: "That key didn't match.", retryAfter: Math.ceil(wait / 1000) });
+}
+
+const loginMisses = new Map<string, { count: number; until: number }>();
+const MAX_LOGIN_WAIT_MS = 60_000;
+/** Bounds the table: a flood of addresses cannot grow it without end. */
+const MAX_LOGIN_ADDRESSES = 10_000;
 
 /** The other keys a self-hosted daemon accepts (COPLAN_TOKEN, after its first). */
 const extraTokens = new Set<string>();

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { store, useStore, formatBytes } from '../store.ts';
 import { classNames } from '../lib/format.ts';
+import { signOut } from '../lib/api.ts';
 import type { CleanupGroupId, StorageGroup } from '../../shared/types.ts';
 
 declare const __HARNESS_VERSION__: string;
@@ -87,6 +88,18 @@ export function GlobalActions() {
           }}
         >
           ⟳
+        </button>
+        <button
+          type="button"
+          className="icon-btn is-tiny"
+          title="Sign out: forget this server's key in this browser"
+          aria-label="Sign out"
+          onClick={() => {
+            signOut();
+            window.location.reload();
+          }}
+        >
+          ⏻
         </button>
       </div>
 

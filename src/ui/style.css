@@ -2278,3 +2278,27 @@ span.board-title:hover { color: inherit; text-decoration: none; }
 
 /* An answered decision: the answer as a tag, with edit and remove inside it. */
 .decision-tag { max-width: 100%; white-space: normal; padding-right: 4px; }
+
+/* ------------------------------------------------------------------ *
+ * Sign-in: a self-hosted server opened with no key
+ * ------------------------------------------------------------------ */
+
+.signin { min-height: 100vh; display: grid; place-items: center; padding: var(--sp-4); background: var(--surface-canvas); }
+.signin-card {
+  width: min(380px, 100%); display: flex; flex-direction: column; gap: var(--sp-3);
+  padding: 28px; background: var(--surface-overlay); border: 1px solid var(--border-default);
+  border-radius: var(--radius-xl); box-shadow: var(--shadow-3);
+}
+.signin-card h1 { font-size: 18px; line-height: 24px; font-weight: 650; }
+.signin-card .field { margin-bottom: 0; font-weight: 600; color: var(--text-primary); }
+.signin-brand { display: flex; align-items: center; gap: var(--sp-2); }
+.signin-brand b { display: block; }
+.signin-brand small { display: block; color: var(--text-tertiary); font-size: var(--fs-micro); }
+.signin-logo {
+  width: 30px; height: 30px; display: grid; place-items: center; border-radius: var(--radius-lg);
+  background: var(--accent-solid); color: var(--accent-on-solid); font-weight: 700; font-size: 12px;
+}
+.signin-hint { color: var(--text-secondary); }
+.signin-error { padding: var(--sp-2) var(--sp-3); border-radius: var(--radius-md); background: var(--danger-bg); color: var(--danger-fg); }
+.signin-submit { width: 100%; justify-content: center; }
+.signin-foot { padding-top: var(--sp-3); border-top: 1px solid var(--border-subtle); color: var(--text-tertiary); font-size: var(--fs-sm); }

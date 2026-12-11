@@ -1605,14 +1605,16 @@ test('while a session loads, the page says so instead of "no session"', async ()
   release();
 });
 
-test('a page without the harness key says how to open it properly', async () => {
+test('a page without the harness key asks for one, and says where to get it', async () => {
   stubFetch(() => ({ __status: 401, error: 'unauthorized' }));
   render(<App />);
   await act(async () => {
     await store.init();
   });
-  assert.ok(screen.getByText('This page is not signed in to Coplan'));
-  assert.match(document.body.textContent ?? '', /coplan open/);
+  assert.ok(screen.getByText('Sign in to this server'));
+  assert.ok(screen.getByLabelText('Key'));
+  assert.match(document.body.textContent ?? '', /COPLAN_TOKEN/);
+  assert.match(document.body.textContent ?? '', /coplan url/);
 });
 
 test('a snapshot from Claude replaces the plan and says so', async () => {
