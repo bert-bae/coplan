@@ -1,0 +1,40 @@
+<!doctype html><html><head><meta charset="utf-8"><title>sketch</title><style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{--n0:#fff;--n50:#f7f9fb;--n100:#eff2f6;--n150:#e5eaf1;--n200:#d6dde6;--n300:#bfc9d4;--n500:#5a6573;--n600:#525c6a;--n900:#0f141a;--acc:#1f6feb;--accfg:#0a58ca;--accs:#e2ecfd;--okfg:#16743a;--okbg:#dcfce9;--ok:#1a7f37;--atfg:#7a5600;--atbg:#fff5cc;--atb:#d4a72c;--dgfg:#c1121f;--dgbg:#ffe9e7;--mono:ui-monospace,'SF Mono',Menlo,monospace}
+body{width:1440px;height:900px;overflow:hidden;font:13px/20px ui-sans-serif,system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;color:var(--n900);background:var(--n100);display:flex}
+.rail{width:256px;background:var(--n50);border-right:1px solid var(--n200);padding:12px 10px;display:flex;flex-direction:column;gap:4px}
+.brand{display:flex;gap:8px;align-items:center;padding:2px 4px 12px;border-bottom:1px solid var(--n200);margin-bottom:8px}
+.logo{width:30px;height:30px;border-radius:9px;background:var(--acc);color:#fff;font-weight:700;display:grid;place-items:center;font-size:12px}
+.brand b{display:block;font-size:15px}.brand small{color:var(--ok);font-size:11px}
+.nav{display:flex;justify-content:space-between;padding:6px 8px;border-radius:6px;color:var(--n600);font-weight:550}
+.nav.on{background:var(--accs);color:var(--accfg)}
+.grp{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--n500);font-weight:650;padding:12px 8px 4px}
+.srow{padding:6px 8px;border-radius:6px;font-size:12.5px;line-height:17px}.srow small{display:block;color:var(--n500);font-family:var(--mono);font-size:11px}
+.main{flex:1;display:flex;flex-direction:column;min-width:0}
+.top{height:56px;background:var(--n50);border-bottom:1px solid var(--n200);display:flex;align-items:center;padding:0 24px;gap:14px}
+.top h1{font-size:16px;font-weight:650}.top .sp{flex:1}
+.mono{font-family:var(--mono);font-size:11.5px;color:var(--n600)}
+.pill{display:inline-flex;align-items:center;gap:4px;padding:1px 8px;border-radius:999px;font-size:11.5px;font-weight:600;border:1px solid transparent;white-space:nowrap}
+.p-plan{background:var(--n100);color:var(--n600)}.p-prog{background:var(--accs);color:var(--accfg);border-color:#4b8bf5}.p-rev{background:var(--atbg);color:var(--atfg);border-color:var(--atb)}.p-done{background:var(--okbg);color:var(--okfg)}
+.need{background:var(--atbg);color:var(--atfg);border-color:var(--atb)}.dang{background:var(--dgbg);color:var(--dgfg)}
+.tag{border:1px solid var(--n200);border-radius:4px;padding:0 6px;font-size:11.5px;color:var(--n600);background:var(--n0)}
+.bar{height:5px;border-radius:3px;background:var(--n150);overflow:hidden;display:flex;width:90px}.bar i{background:var(--ok)}.bar em{background:var(--acc)}
+.btn{display:inline-block;padding:4px 10px;border-radius:6px;font-weight:600;font-size:12px;border:1px solid var(--n200);background:var(--n0);color:var(--n900);white-space:nowrap}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+.chips{display:flex;gap:6px}.chip{padding:3px 10px;border-radius:999px;border:1px solid var(--n200);background:var(--n0);font-size:12px;color:var(--n600);font-weight:550}.chip.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+.age{font-variant-numeric:tabular-nums;color:var(--atfg);font-weight:600;font-size:11.5px}
+.muted{color:var(--n500)}
+</style></head><body>
+<style>body{display:grid;place-items:center;background:var(--n100)}
+.box{width:380px;background:var(--n0);border:1px solid var(--n200);border-radius:12px;box-shadow:0 12px 32px rgba(15,20,26,.12);padding:28px;display:flex;flex-direction:column;gap:14px}
+.box h1{font-size:18px}.box p{color:var(--n600)}label{font-weight:600;font-size:12.5px;display:flex;flex-direction:column;gap:6px}
+.in{border:1px solid var(--acc);box-shadow:0 0 0 3px rgba(31,111,235,.15);border-radius:6px;padding:8px 10px;font-family:var(--mono);font-size:12.5px;color:var(--n500)}
+.err{background:var(--dgbg);color:var(--dgfg);border-radius:6px;padding:8px 10px;font-size:12.5px}.btn.pri{padding:8px;text-align:center;font-size:13px}
+.foot{font-size:12px;color:var(--n500);border-top:1px solid var(--n100);padding-top:12px}code{font-family:var(--mono);font-size:11.5px;background:var(--n100);padding:1px 4px;border-radius:4px}</style>
+<div class="box"><div class="brand" style="border:0;padding:0;margin:0"><div class="logo">co</div><div><b>Coplan</b><small class="muted" style="color:var(--n500)">coplan.homelab.example</small></div></div>
+<h1>Sign in to this server</h1><p>Paste a key from this server's <code>COPLAN_TOKEN</code>, or a one-time code from <code>coplan url --code</code>.</p>
+<label>Key or code<div class="in">••••••••••••••••••••••••</div></label>
+<div class="err">That key didn't match. Try again in 4 seconds.</div>
+<span class="btn pri">Sign in</span>
+<div class="foot">The key is kept in this browser only. Sign out from the menu to forget it.</div></div>
+</body></html>

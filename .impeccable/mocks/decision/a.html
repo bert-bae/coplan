@@ -1,0 +1,62 @@
+<!doctype html><html><head><meta charset="utf-8"><title>sketch</title><style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{--n0:#fff;--n50:#f7f9fb;--n100:#eff2f6;--n150:#e5eaf1;--n200:#d6dde6;--n300:#bfc9d4;--n500:#5a6573;--n600:#525c6a;--n900:#0f141a;--acc:#1f6feb;--accfg:#0a58ca;--accs:#e2ecfd;--okfg:#16743a;--okbg:#dcfce9;--ok:#1a7f37;--atfg:#7a5600;--atbg:#fff5cc;--atb:#d4a72c;--dgfg:#c1121f;--dgbg:#ffe9e7;--mono:ui-monospace,'SF Mono',Menlo,monospace}
+body{width:1440px;height:900px;overflow:hidden;font:13px/20px ui-sans-serif,system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;color:var(--n900);background:var(--n100);display:flex}
+.rail{width:256px;background:var(--n50);border-right:1px solid var(--n200);padding:12px 10px;display:flex;flex-direction:column;gap:4px}
+.brand{display:flex;gap:8px;align-items:center;padding:2px 4px 12px;border-bottom:1px solid var(--n200);margin-bottom:8px}
+.logo{width:30px;height:30px;border-radius:9px;background:var(--acc);color:#fff;font-weight:700;display:grid;place-items:center;font-size:12px}
+.brand b{display:block;font-size:15px}.brand small{color:var(--ok);font-size:11px}
+.nav{display:flex;justify-content:space-between;padding:6px 8px;border-radius:6px;color:var(--n600);font-weight:550}
+.nav.on{background:var(--accs);color:var(--accfg)}
+.grp{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--n500);font-weight:650;padding:12px 8px 4px}
+.srow{padding:6px 8px;border-radius:6px;font-size:12.5px;line-height:17px}.srow small{display:block;color:var(--n500);font-family:var(--mono);font-size:11px}
+.main{flex:1;display:flex;flex-direction:column;min-width:0}
+.top{height:56px;background:var(--n50);border-bottom:1px solid var(--n200);display:flex;align-items:center;padding:0 24px;gap:14px}
+.top h1{font-size:16px;font-weight:650}.top .sp{flex:1}
+.mono{font-family:var(--mono);font-size:11.5px;color:var(--n600)}
+.pill{display:inline-flex;align-items:center;gap:4px;padding:1px 8px;border-radius:999px;font-size:11.5px;font-weight:600;border:1px solid transparent;white-space:nowrap}
+.p-plan{background:var(--n100);color:var(--n600)}.p-prog{background:var(--accs);color:var(--accfg);border-color:#4b8bf5}.p-rev{background:var(--atbg);color:var(--atfg);border-color:var(--atb)}.p-done{background:var(--okbg);color:var(--okfg)}
+.need{background:var(--atbg);color:var(--atfg);border-color:var(--atb)}.dang{background:var(--dgbg);color:var(--dgfg)}
+.tag{border:1px solid var(--n200);border-radius:4px;padding:0 6px;font-size:11.5px;color:var(--n600);background:var(--n0)}
+.bar{height:5px;border-radius:3px;background:var(--n150);overflow:hidden;display:flex;width:90px}.bar i{background:var(--ok)}.bar em{background:var(--acc)}
+.btn{display:inline-block;padding:4px 10px;border-radius:6px;font-weight:600;font-size:12px;border:1px solid var(--n200);background:var(--n0);color:var(--n900);white-space:nowrap}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+.chips{display:flex;gap:6px}.chip{padding:3px 10px;border-radius:999px;border:1px solid var(--n200);background:var(--n0);font-size:12px;color:var(--n600);font-weight:550}.chip.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+.age{font-variant-numeric:tabular-nums;color:var(--atfg);font-weight:600;font-size:11.5px}
+.muted{color:var(--n500)}
+</style></head><body>
+<aside class="rail"><div class="brand"><div class="logo">co</div><div><b>Coplan</b><small>● live · homelab</small></div></div><div class="nav on">Dashboard <span class="pill need">5</span></div><div class="grp">Plans</div><div class="srow">Saved views for the analytics dashboard<small>web-dashboard</small></div><div class="srow">Per-key rate limiting for the public API<small>public-api</small></div><div class="srow">Retry outbound webhooks with backoff<small>billing-api</small></div><div class="srow">Read-through cache for the orders API<small>orders-service</small></div><div class="srow">Master dashboard + self-hosted Coplan<small>coplan</small></div><div class="srow">Passkey sign-in<small>accounts</small></div></aside>
+<style>
+.wrap{padding:20px 24px;display:flex;flex-direction:column;gap:14px}
+table{width:100%;border-collapse:separate;border-spacing:0;background:var(--n0);border:1px solid var(--n200);border-radius:9px;overflow:hidden}
+th{text-align:left;font-size:11px;letter-spacing:.05em;text-transform:uppercase;color:var(--n500);font-weight:650;padding:8px 12px;background:var(--n50);border-bottom:1px solid var(--n200)}
+td{padding:10px 12px;border-bottom:1px solid var(--n100);vertical-align:middle}
+tr.w td:first-child{box-shadow:inset 3px 0 0 var(--atb)}
+.t{font-weight:600}.t small{display:block;font-weight:400}
+.needcell{display:flex;flex-direction:column;gap:3px}.q{color:var(--atfg);font-size:12px;max-width:300px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.act{display:flex;gap:10px;font-size:12px;color:var(--n600)}.act b{color:var(--n900);font-weight:600}
+.sec{display:flex;justify-content:space-between;align-items:center}
+.chev{color:var(--n500);display:inline-block;width:14px}.t small{padding-left:14px}
+tr.open td{background:var(--n50);border-bottom:none}
+tr.sub td{background:var(--n50);padding:0 12px 10px 38px;box-shadow:inset 3px 0 0 var(--atb)}
+tr.sub ul{list-style:none;display:flex;flex-direction:column;border:1px solid var(--n200);border-radius:6px;background:var(--n0)}
+tr.sub li{display:grid;grid-template-columns:96px 260px 1fr 36px auto;gap:12px;align-items:center;padding:7px 10px;border-bottom:1px solid var(--n100)}
+tr.sub li:last-child{border-bottom:none}tr.sub .muted{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+</style>
+<main class="main"><div class="top"><h1>Dashboard</h1><span class="muted">6 plans · 3 machines</span><span class="sp"></span><span class="pill need">5 need you · oldest 14m</span></div>
+<div class="wrap"><div class="sec"><div class="chips"><span class="chip on">Needs you 5</span><span class="chip">All 6</span><span class="chip">Planning 3</span><span class="chip">In progress 1</span><span class="chip">Review 1</span><span class="chip">Done 1</span></div><span class="muted">Sorted by longest waiting</span></div>
+<table><tr><th>Plan</th><th>Needs you</th><th>Status</th><th>Progress</th><th>Agent · machine</th><th></th></tr>
+<tr class="w"><td class="t"><span class="chev">▸</span> Saved views for the analytics dashboard<small class="mono">web-dashboard · main</small></td><td><div class="needcell"><span><span class="pill need">Question</span> <span class="age">14m</span></span><span class="q">Should a shared link pin the exact date range, or keep it relative?</span></div></td><td><span class="pill p-plan">Planning</span></td><td><div class="bar"></div><small class="muted">0/3</small></td><td><span class="tag">Codex</span> <span class="mono">laptop</span></td><td><span class="btn pri">Answer in Codex</span></td></tr>
+<tr class="w"><td class="t"><span class="chev">▸</span> Per-key rate limiting for the public API<small class="mono">public-api · coplan/rate-limit</small></td><td><div class="needcell"><span><span class="pill need">Your review</span> <span class="age">9m</span></span><span class="q">t2 Token bucket per key — round 1 passed checks</span></div></td><td><span class="pill p-rev">Review</span></td><td><div class="bar" style=""><i style="width:66%"></i><em style="width:34%"></em></div><small class="muted">2/3</small></td><td><span class="tag">Claude</span> <span class="mono">desktop</span></td><td><span class="btn">Review t2</span></td></tr>
+<tr class="w"><td class="t"><span class="chev">▸</span> Retry outbound webhooks with backoff<small class="mono">billing-api · coplan/webhooks</small></td><td><div class="needcell"><span><span class="pill need">Confirm design</span> <span class="age">6m</span></span><span class="q">2 diagrams, 7 planned tasks</span></div></td><td><span class="pill p-plan">Planning</span></td><td><div class="bar"></div><small class="muted">0/7</small></td><td><span class="tag">Claude</span> <span class="mono">cloud</span></td><td><span class="btn">Open design</span></td></tr>
+<tr class="w open"><td class="t"><span class="chev">▾</span> Read-through cache for the orders API<small class="mono">orders-service · coplan/orders-cache</small></td><td><div class="needcell"><span><span class="pill need">3 items</span> <span class="age">11m</span></span><span class="q">2 proposals, 1 failing check</span></div></td><td><span class="pill p-prog">In progress</span></td><td><div class="bar"><i style="width:30%"></i><em style="width:20%"></em></div><small class="muted">3/10</small></td><td><span class="tag">Claude</span> <span class="mono">desktop</span></td><td><span class="btn">Open plan</span></td></tr>
+<tr class="sub"><td colspan="6"><ul>
+<li><span class="pill need">Proposal</span><b>Split invalidation worker into two tasks</b><span class="muted">“t3 mixes the consumer and retry policy; reviewing them apart is easier.”</span><span class="age">11m</span><span class="btn">Review proposal</span></li>
+<li><span class="pill need">Proposal</span><b>Add a cache-hit metric to t4</b><span class="muted">“Metrics and alerts has no way to see the hit rate.”</span><span class="age">4m</span><span class="btn">Review proposal</span></li>
+<li><span class="pill dang">× lint</span><b>t3b Idempotency and retries</b><span class="muted">Check failed on round 1 — Claude is refining</span><span class="age">2m</span><span class="btn">Open task</span></li>
+</ul></td></tr>
+<tr class="w"><td class="t"><span class="chev">▸</span> Master dashboard + self-hosted Coplan<small class="mono">coplan · claude/pensive-cori</small></td><td><div class="needcell"><span><span class="pill need">2 comments</span> <span class="age">2m</span></span><span class="q">Claude replied in “Auth gate”</span></div></td><td><span class="pill p-plan">Planning</span></td><td><div class="bar"></div><small class="muted">0/5</small></td><td><span class="tag">Claude</span> <span class="mono">cloud</span></td><td><span class="btn">Open threads</span></td></tr>
+<tr><td class="t"><span class="chev"></span> Passkey sign-in<small class="mono">accounts · coplan/passkeys</small></td><td class="muted">—</td><td><span class="pill p-done">Done</span></td><td><div class="bar"><i style="width:100%"></i></div><small class="muted">12/12</small></td><td><span class="tag">Cursor</span> <span class="mono">desktop</span></td><td class="muted">2h ago</td></tr></table>
+<div class="sec"><b>Recent</b><span class="muted">live</span></div>
+<div class="act"><span><b>orders-cache</b> t1c passed review · 1m</span><span>·</span><span><b>rate-limit</b> t2 moved to your review · 9m</span><span>·</span><span><b>webhooks</b> design published · 6m</span></div></div></main>
+</body></html>
