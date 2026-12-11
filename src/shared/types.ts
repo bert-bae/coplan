@@ -887,6 +887,8 @@ export interface SessionSummary {
   surface: SessionSurface;
   link: SessionLink | null;
   openThreads: number;
+  /** The remote client's machine name (relay header); null for a session on the daemon's own machine. */
+  machine: string | null;
   /** What the plan waits on the user for, oldest first, at most ten. */
   attention: AttentionItem[];
   /** Items the user changed that Claude has not read yet. */

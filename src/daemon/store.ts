@@ -787,6 +787,7 @@ export function summarize(s: SessionState, review: ReviewMode = DEFAULT_REVIEW):
     surface: s.surface,
     link: s.link,
     openThreads: plan?.threads.filter((t) => !t.resolved).length ?? 0,
+    machine: s.machine ?? null,
     attention: attentionOf(s, review),
     unreadByClaude: unreadItems(plan),
     // A plan saved before sessions were stamped still counts, and so does

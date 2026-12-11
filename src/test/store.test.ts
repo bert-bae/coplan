@@ -1011,6 +1011,10 @@ test('the summary lists what the plan waits on the user for, oldest first', asyn
   assert.deepEqual(items.find((i) => i.kind === 'check-failed')!.target, { tab: 'tasks', itemId: 't2' });
   assert.equal(items.find((i) => i.kind === 'proposal')!.text, 'Add a queue');
 
+  assert.equal(summarize(s).machine, null, 'a local session names no machine');
+  s.machine = 'laptop';
+  assert.equal(summarize(s).machine, 'laptop', "a remote one names the relay's");
+
   // A task list with no design waits for its submission instead.
   store.ensure('tasks-only', process.cwd());
   store.publishPlan('tasks-only', PLAN);
