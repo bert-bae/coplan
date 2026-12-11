@@ -34,7 +34,7 @@ const REVISION_MOVED =
 import { blockingGaps } from '../shared/check.ts';
 import { DEFAULT_REVIEW } from '../shared/build.ts';
 import { DEFAULT_AGENT, isAgentKind, type AgentKind } from '../shared/agents.ts';
-import type { Author, Change, Plan, PlanInput, PlanOp, ReviewMode, ServerEvent, SessionState, SessionSummary, Submission, TaskListInput } from '../shared/types.ts';
+import type { AttentionItem, Author, Change, Plan, PlanInput, PlanOp, ReviewMode, ServerEvent, SessionState, SessionSummary, Submission, TaskListInput } from '../shared/types.ts';
 
 const PERSIST_DEBOUNCE_MS = 400;
 
@@ -787,6 +787,7 @@ export function summarize(s: SessionState, review: ReviewMode = DEFAULT_REVIEW):
     surface: s.surface,
     link: s.link,
     openThreads: plan?.threads.filter((t) => !t.resolved).length ?? 0,
+    attention: attentionOf(s, review),
     unreadByClaude: unreadItems(plan),
     // A plan saved before sessions were stamped still counts, and so does
     // a newer build's session: blank here, but one it kept.
@@ -795,6 +796,48 @@ export function summarize(s: SessionState, review: ReviewMode = DEFAULT_REVIEW):
     ...(s.ownerId ? { ownerId: s.ownerId } : {}),
     ...(s.savedByNewer ? { savedByNewer: true } : {}),
   };
+}
+
+/** The most needs-you items one plan lists: the dashboard shows the rest as a count. */
+const MAX_ATTENTION = 10;
+
+/** What a session waits on the user for: the agent's prompt, the plan's
+ *  sign-off, tasks in their review, proposals, threads the agent answered
+ *  last, blocked and failing tasks. Oldest first. */
+export function attentionOf(s: SessionState, review: ReviewMode = DEFAULT_REVIEW): AttentionItem[] {
+  const items: AttentionItem[] = [];
+  if (s.waiting) {
+    items.push({ kind: s.waiting.kind === 'permission' ? 'permission' : 'question', text: s.waiting.text, since: s.waiting.since, target: { tab: 'overview' } });
+  }
+  const plan = s.plan;
+  if (plan) {
+    const phase = planPhase(plan);
+    const leaves = plan.tasks.filter((t) => !plan.tasks.some((c) => c.parentId === t.id));
+    // A design is the user's to confirm once there is one; a task list theirs to submit once it has tasks.
+    if (phase === 'planning' && plan.mode !== 'tasklist' && plan.diagrams.length) {
+      items.push({ kind: 'confirm-design', text: `Confirm the design: ${plan.diagrams.length} diagram(s), ${leaves.length} planned task(s)`, since: plan.updatedAt, target: { tab: 'diagrams' } });
+    } else if ((phase === 'tasking' || phase === 'planning') && leaves.length) {
+      items.push({ kind: 'submit-tasks', text: `Submit the task list: ${leaves.length} task(s)`, since: plan.updatedAt, target: { tab: 'tasks' } });
+    }
+    for (const t of awaitingUserReview(plan, review)) items.push({ kind: 'review', text: t.title, since: t.updatedAt, target: { tab: 'tasks', itemId: t.id } });
+    for (const p of plan.proposals ?? []) {
+      if (p.status === 'open') items.push({ kind: 'proposal', text: p.title, since: p.createdAt, target: { tab: 'overview', itemId: p.id } });
+    }
+    // A proposal's reasoning thread is the proposal: listed once.
+    const proposalThreads = new Set((plan.proposals ?? []).map((p) => p.threadId));
+    for (const th of plan.threads) {
+      const last = th.replies.at(-1) ?? th;
+      if (!th.resolved && last.author === 'claude' && !proposalThreads.has(th.id)) items.push({ kind: 'comment', text: last.text.split('\n')[0]!, since: last.ts, target: { tab: 'overview', itemId: th.id } });
+    }
+    for (const t of leaves) {
+      if (t.status === 'blocked') items.push({ kind: 'blocked', text: t.note ? `${t.title}: ${t.note}` : t.title, since: t.updatedAt, target: { tab: 'tasks', itemId: t.id } });
+      else if (t.status !== 'done' && t.status !== 'dropped' && t.checks?.some((c) => !c.ok)) {
+        const failed = t.checks.filter((c) => !c.ok).map((c) => c.name).join(', ');
+        items.push({ kind: 'check-failed', text: `${t.title}: ${failed} failing`, since: t.updatedAt, target: { tab: 'tasks', itemId: t.id } });
+      }
+    }
+  }
+  return items.sort((a, b) => a.since - b.since).slice(0, MAX_ATTENTION);
 }
 
 /** Write a session's state into its folder, made if need be: on disk

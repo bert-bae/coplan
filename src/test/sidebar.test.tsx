@@ -57,6 +57,7 @@ function summary(sessionId: string, repo: string, createdAt: number, updatedAt: 
     phase: 'planning',
     planStatus: 'planning',
     awaitingReview: 0,
+    attention: [],
     current: null,
     waiting: null,
     surface: 'unknown',

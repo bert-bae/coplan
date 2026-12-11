@@ -849,6 +849,17 @@ export interface TaskCounts {
   blocked: number;
 }
 
+/** One thing a plan is waiting on the user for, as the dashboard lists it. */
+export interface AttentionItem {
+  kind: 'question' | 'permission' | 'review' | 'confirm-design' | 'submit-tasks' | 'proposal' | 'comment' | 'blocked' | 'check-failed';
+  /** One line: the question, the task, the proposal's title. */
+  text: string;
+  /** Since when it has waited, for the oldest-first order. */
+  since: number;
+  /** Where to act: the tab, and the item there (a task, proposal or thread id). */
+  target: { tab: 'overview' | 'diagrams' | 'tasks'; itemId?: string };
+}
+
 /** Compact row for the session rail. */
 export interface SessionSummary {
   sessionId: string;
@@ -876,6 +887,8 @@ export interface SessionSummary {
   surface: SessionSurface;
   link: SessionLink | null;
   openThreads: number;
+  /** What the plan waits on the user for, oldest first, at most ten. */
+  attention: AttentionItem[];
   /** Items the user changed that Claude has not read yet. */
   unreadByClaude: number;
   /** The session has used Coplan (see `SessionState.engagedAt`), or has a
