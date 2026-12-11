@@ -1,15 +1,8 @@
 # Caddy in front of Coplan: `docker compose --profile caddy up -d`.
 # Gets a certificate for COPLAN_DOMAIN by itself (ports 80 and 443 must reach
 # this host). Set COPLAN_PUBLIC_URL=https://<COPLAN_DOMAIN> for Coplan.
+# docs/SELF-HOSTING.md has the rest.
 {$COPLAN_DOMAIN} {
-	# forward_auth example (Authelia). Uncomment, and set
-	# COPLAN_TRUSTED_PROXY_HEADER=Remote-User. Without it, leave that unset:
-	# a client could send the header itself.
-	# forward_auth authelia:9091 {
-	# 	uri /api/authz/forward-auth
-	# 	copy_headers Remote-User
-	# }
-
 	reverse_proxy coplan:4321 {
 		# Replaces any X-Coplan-Proxy-Secret the client sent, so only Caddy
 		# can vouch for a request. {env.*} is read at run time, so an unset
@@ -17,3 +10,29 @@
 		header_up X-Coplan-Proxy-Secret {env.COPLAN_PROXY_SECRET}
 	}
 }
+
+# Single sign-on with Authelia instead: replace the block above with this one,
+# and set COPLAN_TRUSTED_PROXY_HEADER=Remote-User and COPLAN_PROXY_SECRET.
+# Agents and the CLI send their key, so they skip the sign-in; Coplan still
+# checks the key. Everything else signs in at Authelia first.
+#
+# {$COPLAN_DOMAIN} {
+# 	@keyed header Authorization "Bearer *"
+# 	handle @keyed {
+# 		reverse_proxy coplan:4321 {
+# 			header_up -X-Coplan-Proxy-Secret
+# 		}
+# 	}
+# 	handle /health {
+# 		reverse_proxy coplan:4321
+# 	}
+# 	handle {
+# 		forward_auth authelia:9091 {
+# 			uri /api/authz/forward-auth
+# 			copy_headers Remote-User
+# 		}
+# 		reverse_proxy coplan:4321 {
+# 			header_up X-Coplan-Proxy-Secret {env.COPLAN_PROXY_SECRET}
+# 		}
+# 	}
+# }
