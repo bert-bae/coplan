@@ -234,13 +234,14 @@ class Store {
     // The token was already taken out of the address bar, by `lib/api.ts`.
     try {
       const { sessions, user } = await api.sessions();
-      this.set({ sessions, user: user ?? null });
+      this.set({ sessions: sessions.map(withDefaults), user: user ?? null });
       // The daemon's list wins; this browser's own (an older build kept pins
       // only here) is handed up once, if the daemon has none.
       const remote = (await api.pins().catch(() => null))?.pinned;
       if (remote?.length) this.set({ pinned: remote });
       else if (remote && this.state.pinned.length) void api.setPins(this.state.pinned).catch(() => {});
-      const target = readHash() ?? listedSessions(sessions, null)[0]?.sessionId ?? null;
+      // No session in the address: the dashboard, which is the home page.
+      const target = readHash();
       if (target) await this.selectSession(target, false);
     } catch (err) {
       this.set({ error: describeError(err) });
@@ -260,7 +261,18 @@ class Store {
     window.addEventListener('hashchange', () => {
       const id = readHash();
       if (id && id !== this.state.sessionId) void this.selectSession(id, false);
+      else if (!id && this.state.sessionId) this.showDashboard(false);
     });
+  }
+
+  /** The home page: every plan, and what each waits on the user for. */
+  showDashboard(updateHash = true): void {
+    const typing = document.activeElement;
+    if (typing instanceof HTMLInputElement || typing instanceof HTMLTextAreaElement) typing.blur();
+    if (updateHash) window.location.hash = '#/';
+    this.set({ ...SESSION_RESET, sessionId: null, session: null, error: null });
+    // The stream follows the session list alone now.
+    this.connect();
   }
 
   async selectSession(id: string, updateHash = true): Promise<void> {
@@ -371,7 +383,7 @@ class Store {
   apply(event: ServerEvent): void {
     switch (event.type) {
       case 'sessions':
-        this.set({ sessions: event.sessions });
+        this.set({ sessions: event.sessions.map(withDefaults) });
         return;
       case 'snapshot': {
         if (event.session.sessionId !== this.state.sessionId) return;
@@ -770,12 +782,7 @@ class Store {
     this.set({ sessions, pinned, collapsedTasks });
     this.persistPrefs();
     void api.setPins(pinned).catch(() => {});
-    if (this.state.sessionId === sessionId) {
-      this.set({ ...SESSION_RESET, sessionId: null, session: null });
-      window.location.hash = '';
-      const next = listedSessions(sessions, null)[0]?.sessionId;
-      if (next) await this.selectSession(next);
-    }
+    if (this.state.sessionId === sessionId) this.showDashboard();
     this.toast('success', 'Session deleted.');
   }
 
@@ -978,6 +985,9 @@ onDroppedAfterSend((sessionId, dropped) => store.offerDroppedNow(sessionId, drop
  * screen is listed whatever it is (opened by its link, say), so the rail
  * never loses where you are.
  */
+/** A daemon older than this UI sends summaries without the dashboard's fields. */
+const withDefaults = (s: SessionSummary): SessionSummary => ({ ...s, machine: s.machine ?? null, attention: s.attention ?? [] });
+
 export function listedSessions(sessions: SessionSummary[], current: string | null): SessionSummary[] {
   return sessions.filter((s) => s.engaged || s.sessionId === current);
 }

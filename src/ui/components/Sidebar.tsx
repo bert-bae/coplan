@@ -77,6 +77,7 @@ export function Sidebar() {
         <CollapsedRail sessions={listed} current={current} />
       ) : (
       <nav className="session-list" aria-label="Live sessions">
+        <DashboardLink current={current} sessions={listed} />
         {listed.length > 0 && <StatusFilter sessions={listed} active={statusFilter} />}
         {listed.length === 0 ? (
           <p className="sidebar-empty">
@@ -111,6 +112,29 @@ export function Sidebar() {
 }
 
 /* ------------------------------------------------------------------ */
+
+/** The home page's entry: on it when no session is open, with how much waits on the user. */
+function DashboardLink({ current, sessions }: { current: string | null; sessions: SessionSummary[] }) {
+  const waiting = sessions.reduce((n, s) => n + s.attention.length, 0);
+  return (
+    <button
+      type="button"
+      className={classNames('dash-link', current === null && 'is-active')}
+      aria-current={current === null ? 'page' : undefined}
+      onClick={() => {
+        store.showDashboard();
+        store.setDrawer(false);
+      }}
+    >
+      Dashboard
+      {waiting > 0 && (
+        <span className="pill is-attention" aria-label={`${waiting} waiting on you`}>
+          {waiting}
+        </span>
+      )}
+    </button>
+  );
+}
 
 /**
  * One row of toggles over the list: every session, or only those whose
@@ -460,6 +484,16 @@ function CollapsedRail({ sessions, current }: { sessions: SessionSummary[]; curr
   const ordered = [...sessions].sort((a, b) => Number(Boolean(b.waiting)) - Number(Boolean(a.waiting)) || b.createdAt - a.createdAt);
   return (
     <nav className="session-rail" aria-label="Sessions">
+      <button
+        type="button"
+        className={classNames('rail-item', current === null && 'is-active')}
+        aria-current={current === null ? 'page' : undefined}
+        title="Dashboard"
+        aria-label="Dashboard"
+        onClick={() => store.showDashboard()}
+      >
+        <span aria-hidden="true">⌂</span>
+      </button>
       {ordered.map((s) => {
         const name = sessionName(s);
         return (

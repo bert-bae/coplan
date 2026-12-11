@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { signIn } from '../lib/api.ts';
+import { ThemeToggle } from './ThemeToggle.tsx';
 
 /**
  * The page holds no key the daemon accepts: ask for one. A self-hosted
@@ -50,6 +51,8 @@ export function SignIn() {
             <b>Coplan</b>
             <small className="mono">{window.location.host}</small>
           </span>
+          <span className="spacer" />
+          <ThemeToggle />
         </div>
         <h1>Sign in to this server</h1>
         <p className="signin-hint">

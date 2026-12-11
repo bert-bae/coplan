@@ -17,6 +17,7 @@ import { SignIn } from './components/SignIn.tsx';
 import { OverviewView } from './views/OverviewView.tsx';
 import { DiagramsView } from './views/DiagramsView.tsx';
 import { TasksView } from './views/TasksView.tsx';
+import { DashboardView } from './views/DashboardView.tsx';
 import { classNames } from './lib/format.ts';
 import { isComposing, isTyping } from './lib/keys.ts';
 import { countTasks, isLocked } from '../shared/plan.ts';
@@ -90,7 +91,7 @@ export function App() {
         {drawerOpen && <button type="button" className="scrim" aria-label="Close the session list" onClick={() => store.setDrawer(false)} />}
         <main className="main" aria-label="Plan">
           {!sessionId ? (
-            <NoSession error={error} />
+            <DashboardView toggle={<SessionsToggle />} error={error} />
           ) : !session ? (
             error ? <SessionUnavailable error={error} /> : <Loading />
           ) : (
@@ -311,29 +312,6 @@ function SessionUnavailable({ error }: { error: string }) {
               Open {sessionName(other)}
             </button>
           ) : undefined
-        }
-      />
-    </div>
-  );
-}
-
-function NoSession({ error }: { error: string | null }) {
-  return (
-    <div className="view">
-      <EmptyState
-        title="No session yet"
-        hint={
-          <>
-            Start Claude Code, Codex or Cursor in a project with Coplan enabled, then ask for a plan:{' '}
-            <code>/coplan</code> in Claude Code and Cursor, <code>$coplan</code> in Codex. The session appears here as soon
-            as you do.
-            {error && <span className="error-text"> · {error}</span>}
-          </>
-        }
-        action={
-          <p className="empty-hint">
-            If a session is running and nothing shows up, the hooks are not firing — run <code>coplan doctor</code>.
-          </p>
         }
       />
     </div>
