@@ -158,8 +158,8 @@ test('`coplan doctor --server` checks a deployment from outside, and says what t
     return { code: r.status, out: r.stdout };
   };
   const port = 20000 + Math.floor(Math.random() * 20000);
-  // Reached as 127.0.0.2 like a public host name; it answers only for the one it is told is its own.
-  const server = await selfHosted({ COPLAN_TOKEN: 'k1', COPLAN_BIND: '0.0.0.0', COPLAN_PORT: String(port), COPLAN_PUBLIC_URL: 'http://127.0.0.2' });
+  // Reached as 0.0.0.0, a name it was never told is its own. Not 127.0.0.2: macOS routes only 127.0.0.1 to loopback.
+  const server = await selfHosted({ COPLAN_TOKEN: 'k1', COPLAN_BIND: '0.0.0.0', COPLAN_PORT: String(port) });
   try {
     const own = `http://127.0.0.1:${port}`;
     let r = doctor('--server', own, '--key', 'k1');
@@ -173,14 +173,9 @@ test('`coplan doctor --server` checks a deployment from outside, and says what t
     assert.equal(r.code, 1);
     assert.match(r.out, /✗ Key — refused: use one of the keys in the server's COPLAN_TOKEN/);
 
-    r = doctor('--server', `http://127.0.0.3:${port}`, '--key', 'k1');
+    r = doctor('--server', `http://0.0.0.0:${port}`, '--key', 'k1');
     assert.equal(r.code, 1);
-    assert.match(r.out, /✗ Reachable — Coplan refused the host name 127\.0\.0\.3: set COPLAN_PUBLIC_URL=http:\/\/127\.0\.0\.3:\d+/);
-
-    // The host name is right, but its origin is not: the port is missing from COPLAN_PUBLIC_URL.
-    r = doctor('--server', `http://127.0.0.2:${port}`, '--key', 'k1');
-    assert.equal(r.code, 1);
-    assert.match(r.out, /✗ Browser writes — refused from http:\/\/127\.0\.0\.2:\d+: set COPLAN_PUBLIC_URL to exactly/);
+    assert.match(r.out, /✗ Reachable — Coplan refused the host name 0\.0\.0\.0: set COPLAN_PUBLIC_URL=http:\/\/0\.0\.0\.0:\d+/);
 
     r = doctor('--server', `http://127.0.0.1:${port + 1}`);
     assert.equal(r.code, 1);
@@ -188,9 +183,14 @@ test('`coplan doctor --server` checks a deployment from outside, and says what t
   } finally {
     await server.stop();
   }
-  const proxied = await selfHosted({ COPLAN_TOKEN: 'k1', COPLAN_TRUSTED_PROXY_HEADER: 'Remote-User', COPLAN_PROXY_SECRET: 'proxy-secret-0123456789' });
+  // The host name is right, but its origin is not: the port is missing from COPLAN_PUBLIC_URL.
+  const proxied = await selfHosted({ COPLAN_TOKEN: 'k1', COPLAN_BIND: '0.0.0.0', COPLAN_PUBLIC_URL: 'http://0.0.0.0', COPLAN_TRUSTED_PROXY_HEADER: 'Remote-User', COPLAN_PROXY_SECRET: 'proxy-secret-0123456789' });
   try {
-    const r = doctor('--server', `http://127.0.0.1:${proxied.port}`, '--key', 'k1');
+    let r = doctor('--server', `http://0.0.0.0:${proxied.port}`, '--key', 'k1');
+    assert.equal(r.code, 1);
+    assert.match(r.out, /✗ Browser writes — refused from http:\/\/0\.0\.0\.0:\d+: set COPLAN_PUBLIC_URL to exactly/);
+
+    r = doctor('--server', `http://127.0.0.1:${proxied.port}`, '--key', 'k1');
     assert.equal(r.code, 0, 'keys still work, so it warns rather than fails');
     assert.match(r.out, /! Proxy sign-in — on in Coplan, but this request reached it without the edge's identity \(401\)/);
   } finally {
