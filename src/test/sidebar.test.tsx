@@ -57,6 +57,8 @@ function summary(sessionId: string, repo: string, createdAt: number, updatedAt: 
     phase: 'planning',
     planStatus: 'planning',
     awaitingReview: 0,
+    machine: null,
+    attention: [],
     current: null,
     waiting: null,
     surface: 'unknown',
@@ -131,6 +133,7 @@ async function boot(sessions?: () => SessionSummary[]): Promise<void> {
   });
 }
 
+const RAIL_SESSIONS = '.rail-item:not([aria-label="Dashboard"])';
 const groupNames = (): string[] =>
   [...document.querySelectorAll('.session-group-name')].map((el) => el.textContent ?? '');
 
@@ -285,9 +288,11 @@ test('cancelling a delete leaves the session alone', async () => {
   assert.ok(rowNames().includes('s2 title'));
 });
 
-test('deleting the open session moves to another one', async () => {
+test('deleting the open session goes back to the dashboard', async () => {
   await boot();
-  assert.equal(store.getState().sessionId, 's1');
+  await act(async () => {
+    await store.selectSession('s1');
+  });
 
   await act(async () => {
     fireEvent.click(within(rowFor('s1 title')).getByTitle('Delete session'));
@@ -297,7 +302,9 @@ test('deleting the open session moves to another one', async () => {
   });
 
   // Deleting what you were reading must not dead-end on an empty pane.
-  assert.equal(store.getState().sessionId, 's2');
+  assert.equal(store.getState().sessionId, null);
+  assert.equal(window.location.hash, '#/');
+  assert.ok(screen.getByRole('heading', { name: 'Dashboard' }));
 });
 
 test('deleting a session forgets the pin and the folds hanging off it', async () => {
@@ -424,7 +431,7 @@ test('a status no plan has says so, with a way back to all of them (#66)', async
   assert.deepEqual(rowNames(), ['s1 title']);
 });
 
-test('only sessions that used Coplan are listed, and the first of them opens', async () => {
+test('only sessions that used Coplan are listed, and the page opens on the dashboard', async () => {
   // Every session with the plugin registers. One that never asked for a plan
   // is someone's other chat, newest or not.
   const now = Date.now();
@@ -436,12 +443,12 @@ test('only sessions that used Coplan are listed, and the first of them opens', a
   ]);
   assert.deepEqual(rowNames(), ['s1 title', 's3 title']);
   assert.deepEqual(groupNames(), ['repo', 'other'], 'not even a waiting one is lifted in');
-  assert.equal(store.getState().sessionId, 's1', 'the page opens on a listed session');
+  assert.equal(store.getState().sessionId, null, 'no session is picked for the user');
 
   await act(async () => {
     fireEvent.click(screen.getByTitle('Collapse sidebar'));
   });
-  assert.equal(document.querySelectorAll('.rail-item').length, 2, 'the folded rail holds the same sessions');
+  assert.equal(document.querySelectorAll(RAIL_SESSIONS).length, 2, 'the folded rail holds the same sessions');
 });
 
 test('the session on screen is listed, even before it used Coplan', async () => {
@@ -499,7 +506,7 @@ test('collapsing the sidebar folds it to a rail of initials', async () => {
     fireEvent.click(screen.getByTitle('Collapse sidebar'));
   });
   assert.equal(document.querySelector('.session-list'), null, 'the full list is gone');
-  const items = [...document.querySelectorAll('.rail-item')];
+  const items = [...document.querySelectorAll(RAIL_SESSIONS)];
   assert.deepEqual(items.map((i) => i.textContent), ['ST', 'CR'], 'waiting first, by initials');
   assert.ok(items[0]!.classList.contains('is-waiting'));
   await act(async () => {

@@ -440,7 +440,7 @@ agent you choose. Nothing is downloaded at run time.
 | --- | --- | --- | --- |
 | [MCP server](#the-mcp-server-harness) `harness` | Ten tools the agent calls to publish, read, propose changes to, sign off and track the plan | `node dist/mcp/main.js`, over stdio | One per agent session, started by the agent |
 | [Hooks](#hooks) | Seven lifecycle hooks in Claude Code and Codex, five in Cursor | `bin/coplan-hook-relay.sh` — `sh` and `curl` | About 20 ms per event |
-| [Daemon](#what-it-reads-writes-and-connects-to) | Local server: keeps the plans, serves the page | `node dist/daemon/main.js` | One per user. The first hook starts it; it exits after two idle hours |
+| [Daemon](#what-it-reads-writes-and-connects-to) | Local server: keeps the plans, serves the page | `node dist/daemon/main.js` | One per user. The first hook starts it; it exits after two idle hours. Or one server you host for all your machines, opened from any device ([Self-hosting](docs/SELF-HOSTING.md)) |
 | [Skills](#skills) | `coplan`, `coplan-handoff` | Instructions the agent loads | When the agent uses one |
 | [Slash commands](#slash-commands-and-the-cli) | `/coplan-setup`, `-open`, `-init`, `-doctor`, `-restart` | Each has the agent run `bin/coplan`, or say what to run | When you type one |
 | [CLI](#slash-commands-and-the-cli) | `coplan` | `bin/coplan` | When you run it |

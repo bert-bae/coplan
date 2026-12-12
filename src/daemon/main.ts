@@ -84,6 +84,11 @@ const MAX_OPS = 200;
  * ------------------------------------------------------------------ */
 
 async function main(): Promise<void> {
+  if (PROXY_HEADER && (!PROXY_SECRET || PROXY_SECRET.length < 16)) {
+    // Without the secret, anyone who reaches the port could name themselves in the header.
+    process.stderr.write('COPLAN_TRUSTED_PROXY_HEADER needs COPLAN_PROXY_SECRET (16 characters or more), sent by the proxy in X-Coplan-Proxy-Secret\n');
+    process.exit(1);
+  }
   process.on('uncaughtException', (err) => log(`uncaught: ${err?.stack ?? err}`));
   process.on('unhandledRejection', (err) => log(`unhandled rejection: ${(err as Error)?.stack ?? String(err)}`));
   ensureHome();
@@ -216,6 +221,10 @@ let boundPort = 0;
  */
 const BIND_HOST = process.env['COPLAN_BIND']?.trim() || '127.0.0.1';
 const SELF_HOSTED = process.env['COPLAN_SELF_HOSTED'] === '1';
+/** Trusted-proxy mode: the header an identity-aware proxy puts the signed-in
+ *  user in, believed only beside the secret only that proxy sends. */
+const PROXY_HEADER = process.env['COPLAN_TRUSTED_PROXY_HEADER']?.trim().toLowerCase() || null;
+const PROXY_SECRET = process.env['COPLAN_PROXY_SECRET']?.trim() || null;
 /** COPLAN_PUBLIC_URL, comma-separated if the page is reached at more than one address (a tunnel on another local port, a proxy). The first is the one links use. */
 const PUBLIC_ORIGINS = (process.env['COPLAN_PUBLIC_URL'] ?? '').split(',').flatMap((u) => {
   try {
@@ -465,6 +474,12 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse, route
     }
   }
 
+  // A browser signing in with a key typed into the page: checked here, before the token gate it is trying to pass.
+  if (req.method === 'POST' && url.pathname === '/api/login' && !url.searchParams.has('ticket')) {
+    await keyLogin(req, res, token);
+    return;
+  }
+
   if (!authorized(req, url, token)) {
     text(res, 401, 'unauthorized');
     return;
@@ -498,11 +513,56 @@ function sameOrigin(origin: string): boolean {
  * and so does /api/login, which trades a browser-opened link's for the token.
  */
 function authorized(req: http.IncomingMessage, url: URL, token: string): boolean {
+  // The page and its API, never hooks or MCP: agents always hold a key.
+  if (proxyUser(req) && url.pathname.startsWith('/api/')) return true;
   const header = req.headers.authorization ?? '';
   if (header.startsWith('Bearer ') && [token, ...extraTokens].some((t) => sameSecret(header.slice(7), t))) return true;
   if (req.method === 'GET' && url.pathname === '/api/events') return redeemTicket(streamTickets, url.searchParams.get('ticket'));
   if (req.method === 'POST' && url.pathname === '/api/login') return redeemTicket(loginTickets, url.searchParams.get('ticket'));
   return false;
+}
+
+/**
+ * Sign in with a key typed into the page. Each miss doubles the wait before
+ * the next try from that address, up to a minute; a hit clears it. The key
+ * is never logged.
+ * shortcut: keyed on the socket address, so behind a proxy every client shares one backoff; key it on the proxy's client header if lockouts bite.
+ */
+async function keyLogin(req: http.IncomingMessage, res: http.ServerResponse, token: string): Promise<void> {
+  const from = req.socket.remoteAddress ?? '';
+  const now = Date.now();
+  const missed = loginMisses.get(from);
+  if (missed && missed.until > now) {
+    json(res, 429, { error: 'Too many tries.', retryAfter: Math.ceil((missed.until - now) / 1000) });
+    return;
+  }
+  const { key } = await readJson<{ key?: unknown }>(req);
+  const given = typeof key === 'string' ? key.trim() : '';
+  const match = given && given.length <= 512 ? ([token, ...extraTokens].find((t) => sameSecret(given, t)) ?? (redeemCode(given) ? token : undefined)) : undefined;
+  if (match) {
+    loginMisses.delete(from);
+    json(res, 200, { token: match });
+    return;
+  }
+  const count = (missed?.count ?? 0) + 1;
+  const wait = Math.min(MAX_LOGIN_WAIT_MS, 1000 * 2 ** (count - 1));
+  if (loginMisses.size >= MAX_LOGIN_ADDRESSES) for (const [a, m] of loginMisses) if (m.until <= now) loginMisses.delete(a);
+  if (loginMisses.size < MAX_LOGIN_ADDRESSES) loginMisses.set(from, { count, until: now + wait });
+  json(res, 401, { error: "That key or code didn't match.", retryAfter: Math.ceil(wait / 1000) });
+}
+
+const loginMisses = new Map<string, { count: number; until: number }>();
+const MAX_LOGIN_WAIT_MS = 60_000;
+/** Bounds the table: a flood of addresses cannot grow it without end. */
+const MAX_LOGIN_ADDRESSES = 10_000;
+
+/** Who an identity-aware proxy says is signing in, if this daemon trusts one and the request carries its secret. */
+function proxyUser(req: http.IncomingMessage): string | null {
+  if (!PROXY_HEADER || !PROXY_SECRET) return null;
+  const secret = req.headers['x-coplan-proxy-secret'];
+  if (typeof secret !== 'string' || !sameSecret(secret, PROXY_SECRET)) return null;
+  const user = req.headers[PROXY_HEADER];
+  return typeof user === 'string' && user.trim() ? user.trim().slice(0, 200) : null;
 }
 
 /** The other keys a self-hosted daemon accepts (COPLAN_TOKEN, after its first). */
@@ -527,6 +587,31 @@ function issueTicket(tickets: Map<string, number>): string {
   const ticket = randomBytes(18).toString('hex');
   tickets.set(ticket, now + TICKET_MS);
   return ticket;
+}
+
+/**
+ * A short code from `coplan url --code`, typed into the sign-in page on a
+ * phone in place of the key: 40 random bits in letters that cannot be misread,
+ * good once, for five minutes. A miss costs the same backoff as a wrong key.
+ */
+const loginCodes = new Map<string, number>();
+const CODE_MS = 5 * 60_000;
+const CODE_LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+function issueCode(): string {
+  const now = Date.now();
+  for (const [c, expires] of loginCodes) if (expires < now) loginCodes.delete(c);
+  const code = [...randomBytes(8)].map((b) => CODE_LETTERS[b % 32]).join('');
+  loginCodes.set(code, now + CODE_MS);
+  return `${code.slice(0, 4)}-${code.slice(4)}`;
+}
+
+function redeemCode(given: string): boolean {
+  const code = given.toUpperCase().replace(/[\s-]/g, '');
+  if (code.length !== 8) return false;
+  const expires = loginCodes.get(code);
+  loginCodes.delete(code);
+  return expires !== undefined && expires >= Date.now();
 }
 
 function redeemTicket(tickets: Map<string, number>, ticket: string | null): boolean {
@@ -712,12 +797,14 @@ function buildRouter(deps: Deps): Router {
   router.post('/api/events/ticket', (ctx) => json(ctx.res, 200, { ticket: issueTicket(streamTickets) }));
   /** A ticket for a link the CLI opens in a browser, where the token would be on a command line. */
   router.post('/api/login/ticket', (ctx) => json(ctx.res, 200, { ticket: issueTicket(loginTickets) }));
+  /** A short code to type into the sign-in page on another device (`coplan url --code`). */
+  router.post('/api/login/code', (ctx) => json(ctx.res, 200, { code: issueCode(), expiresInMinutes: CODE_MS / 60_000 }));
   /** Reached only with a login ticket, or the token itself (see `authorized`). */
   router.post('/api/login', (ctx) => json(ctx.res, 200, { token }));
 
   /* --------------------------- Sessions ---------------------------- */
 
-  router.get('/api/sessions', (ctx) => json(ctx.res, 200, { sessions: store.summaries(), version: VERSION }));
+  router.get('/api/sessions', (ctx) => json(ctx.res, 200, { sessions: store.summaries(), version: VERSION, user: proxyUser(ctx.req), proxy: Boolean(PROXY_HEADER) }));
 
   /** The session, and how its repository counts each plan-check rule, so
    *  the canvas marks the gaps the check would list — and not those it

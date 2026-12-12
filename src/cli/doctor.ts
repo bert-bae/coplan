@@ -490,3 +490,96 @@ async function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T | null
     clearTimeout(timer!);
   }
 }
+
+/**
+ * `coplan doctor --server <url>`: check a deployed server end to end, from
+ * where its users stand. Each failure says what to change. The URL defaults
+ * to COPLAN_REMOTE and the key to COPLAN_TOKEN, as remote agents use them.
+ */
+export async function runServerDoctor(args: string[]): Promise<number> {
+  const flag = (name: string) => {
+    const at = args.indexOf(name);
+    return at >= 0 ? args[at + 1] : undefined;
+  };
+  const target = flag('--server') ?? process.env['COPLAN_REMOTE']?.trim();
+  const key = flag('--key') ?? process.env['COPLAN_TOKEN']?.split(',')[0]?.trim();
+  let failed = false;
+  const say = (mark: '✓' | '!' | '✗', name: string, detail: string) => {
+    if (mark === '✗') failed = true;
+    console.log(`${mark} ${name} — ${detail}`);
+  };
+
+  let base: URL;
+  try {
+    base = new URL(target ?? '');
+    if (base.protocol !== 'https:' && base.protocol !== 'http:') throw new Error();
+  } catch {
+    console.error('usage: coplan doctor --server <https://your-server> [--key <key>]  (or set COPLAN_REMOTE and COPLAN_TOKEN)');
+    return 2;
+  }
+  const origin = base.origin;
+  const call = (route: string, init: RequestInit = {}) => fetch(`${origin}/${route}`, { redirect: 'manual', signal: AbortSignal.timeout(10_000), ...init });
+  console.log(`coplan doctor --server ${origin}\n`);
+
+  const loopback = /^(localhost|127(\.\d+){3}|\[::1\])$/.test(base.hostname);
+  if (base.protocol === 'https:') say('✓', 'HTTPS', 'the key and your plans are encrypted on the way');
+  else if (loopback) say('✓', 'HTTP on this machine', 'nothing crosses the network');
+  else say('!', 'Plain HTTP', 'the key crosses the network in the clear. Put TLS in front: Caddy, a Cloudflare Tunnel or Tailscale Serve (docs/SELF-HOSTING.md)');
+
+  // Nothing else can be checked without an answer.
+  let health: Response;
+  try {
+    health = await call('health');
+  } catch (err) {
+    const cause = (err as { cause?: { code?: string; message?: string } }).cause;
+    const tls = /CERT|SSL|TLS|SELF_SIGNED/i.test(cause?.code ?? '');
+    say('✗', 'Reachable', tls
+      ? `the certificate is not trusted (${cause?.code}): serve a certificate from a public CA, or the tailnet's own with Tailscale Serve`
+      : `no answer (${cause?.code ?? (err as Error).message}): is the server running, the tunnel up, and the URL right?`);
+    return 1;
+  }
+  if (health.status >= 300 && health.status < 400) {
+    say('✗', 'Reachable', `redirected to ${health.headers.get('location') ?? 'a sign-in page'}: an SSO edge stands in front of everything. Let /health, /hook/ and /mcp/ through to Coplan for agents (they carry the key), or give them the edge's service token`);
+    return 1;
+  }
+  if (health.status === 403 && (await health.text()) === 'forbidden') {
+    say('✗', 'Reachable', `Coplan refused the host name ${base.hostname}: set COPLAN_PUBLIC_URL=${origin} on the server`);
+    return 1;
+  }
+  const body = (await health.json().catch(() => null)) as { ok?: boolean; version?: string } | null;
+  if (health.status !== 200 || !body?.ok) {
+    say('✗', 'Reachable', `answered ${health.status}, but not as Coplan does: is the URL the Coplan server, and does the edge forward to its port?`);
+    return 1;
+  }
+  say('✓', 'Reachable', `Coplan${body.version ? ` ${body.version}` : ''} answers /health`);
+
+  // The origin check runs before the key check, so a keyless write tells them apart.
+  const write = await call('api/events/ticket', { method: 'POST', headers: { origin } });
+  if (write.status === 403) say('✗', 'Browser writes', `refused from ${origin}: set COPLAN_PUBLIC_URL to exactly ${origin}, scheme and port included`);
+  else say('✓', 'Browser writes', `a page at ${origin} may make changes`);
+
+  if (!key) {
+    say('!', 'Key', 'no key to try: pass --key, or set COPLAN_TOKEN');
+    return failed ? 1 : 0;
+  }
+  const keyed = await call('api/sessions', { headers: { authorization: `Bearer ${key}` } });
+  if (keyed.status === 401) {
+    say('✗', 'Key', "refused: use one of the keys in the server's COPLAN_TOKEN (agents and browsers alike)");
+    return 1;
+  }
+  if (keyed.status !== 200) {
+    say('✗', 'Key', `answered ${keyed.status}: the edge may be asking keyed requests to sign in too; let requests with an Authorization header through`);
+    return 1;
+  }
+  const { sessions, proxy } = (await keyed.json()) as { sessions: unknown[]; proxy?: boolean };
+  say('✓', 'Key', `accepted; ${sessions.length} session${sessions.length === 1 ? '' : 's'} on the server`);
+
+  if (proxy) {
+    // The doctor is not signed in to the edge: a good edge stops it before Coplan.
+    const anonymous = await call('api/sessions');
+    if (anonymous.status >= 300 && anonymous.status < 400) say('✓', 'Proxy sign-in', 'the edge asks for sign-in before the page reaches Coplan');
+    else if (anonymous.status === 200) say('!', 'Proxy sign-in', 'an anonymous request was signed in: check the edge authenticates before it sets the identity header');
+    else say('!', 'Proxy sign-in', `on in Coplan, but this request reached it without the edge's identity (${anonymous.status}): the edge must send X-Coplan-Proxy-Secret with COPLAN_TRUSTED_PROXY_HEADER, and only the edge may reach Coplan's port. Keys and codes still work`);
+  }
+  return failed ? 1 : 0;
+}

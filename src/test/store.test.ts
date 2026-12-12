@@ -980,3 +980,47 @@ test('session fields of 0.3 builds are dropped on load', async () => {
   const s = (await freshStore()).get('old-fields') as unknown as Record<string, unknown>;
   for (const key of ['buildChoice', 'prWatch', 'prInbox']) assert.equal(s[key], undefined, key);
 });
+
+test('the summary lists what the plan waits on the user for, oldest first', async () => {
+  const store = await freshStore();
+  const { summarize } = await import('../daemon/store.ts');
+  store.ensure('needs', process.cwd());
+  store.publishPlan('needs', {
+    title: 'Plan',
+    diagrams: [{ title: 'D', nodes: [{ id: 'a', label: 'A' }] }],
+    tasks: [{ id: 't1', title: 'one' }, { id: 't2', title: 'two' }, { id: 't3', title: 'three' }],
+  });
+  store.applyOps('needs', [{ op: 'comment', target: { kind: 'plan', id: '' }, text: 'Should this be write-through?\nMore.' }], 'claude');
+  store.applyOps('needs', [{ op: 'comment', target: { kind: 'plan', id: '' }, text: 'mine' }], 'user');
+  store.applyOps('needs', [{ op: 'propose', title: 'Add a queue', reason: 'Asked for.', ops: [{ op: 'upsert_node', diagramId: 'd1', id: 'q', label: 'Q' }] }], 'claude');
+  const s = store.get('needs')!;
+  const plan = s.plan!;
+  const [t1, t2] = plan.tasks;
+  Object.assign(t1!, { status: 'blocked', note: 'needs a key', updatedAt: 5 });
+  Object.assign(t2!, { status: 'in_progress', checks: [{ name: 'lint', ok: false }, { name: 'tests', ok: true }], updatedAt: 6 });
+  s.waiting = { kind: 'question', text: 'Pin the date range?', since: 1 };
+
+  const items = summarize(s).attention;
+  assert.deepEqual(items.map((i) => i.kind).sort(), ['blocked', 'check-failed', 'comment', 'confirm-design', 'proposal', 'question']);
+  assert.ok(items.every((i, n) => n === 0 || items[n - 1]!.since <= i.since), 'oldest first');
+  assert.equal(items[0]!.kind, 'question', 'the oldest leads');
+  assert.equal(items.find((i) => i.kind === 'comment')!.text, 'Should this be write-through?', 'one line, and only the agent-answered thread');
+  assert.equal(items.filter((i) => i.kind === 'comment').length, 1, "a proposal's own thread is not listed again");
+  assert.equal(items.find((i) => i.kind === 'blocked')!.text, 'one: needs a key');
+  assert.equal(items.find((i) => i.kind === 'check-failed')!.text, 'two: lint failing');
+  assert.deepEqual(items.find((i) => i.kind === 'check-failed')!.target, { tab: 'tasks', itemId: 't2' });
+  assert.equal(items.find((i) => i.kind === 'proposal')!.text, 'Add a queue');
+
+  assert.equal(summarize(s).machine, null, 'a local session names no machine');
+  s.machine = 'laptop';
+  assert.equal(summarize(s).machine, 'laptop', "a remote one names the relay's");
+
+  // A task list with no design waits for its submission instead.
+  store.ensure('tasks-only', process.cwd());
+  store.publishPlan('tasks-only', PLAN);
+  assert.deepEqual(summarize(store.get('tasks-only')!).attention.map((i) => i.kind), ['submit-tasks']);
+
+  // At most ten.
+  for (let i = 0; i < 12; i++) store.applyOps('needs', [{ op: 'comment', target: { kind: 'plan', id: '' }, text: `q${i}` }], 'claude');
+  assert.equal(summarize(store.get('needs')!).attention.length, 10);
+});

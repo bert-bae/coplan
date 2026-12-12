@@ -69,6 +69,34 @@ async function logIn(): Promise<void> {
   keep(token);
 }
 
+/** Sign in with a key typed into the page: kept like a link's. A refusal
+ *  says how long to wait before the next try. */
+export async function signIn(key: string): Promise<{ ok: true } | { ok: false; error: string; retryAfter: number }> {
+  const res = await fetch('/api/login', {
+    method: 'POST',
+    credentials: 'omit',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ key }),
+  });
+  const body = (await res.json().catch(() => ({}))) as { token?: string; error?: string; retryAfter?: number };
+  if (res.ok && body.token) {
+    token = body.token;
+    keep(token);
+    return { ok: true };
+  }
+  return { ok: false, error: body.error ?? `${res.status} ${res.statusText}`, retryAfter: body.retryAfter ?? 0 };
+}
+
+/** Forget the key this browser holds. */
+export function signOut(): void {
+  token = null;
+  try {
+    window.localStorage.removeItem(TOKEN_KEY);
+  } catch {
+    /* nothing kept */
+  }
+}
+
 /** Every call waits for a login ticket in the link to be traded. */
 const signedIn: Promise<void> = typeof window === 'undefined' ? Promise.resolve() : logIn().catch(() => undefined);
 
@@ -109,7 +137,7 @@ async function request<T>(route: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
-  sessions: () => request<{ sessions: SessionSummary[]; version: string }>('/api/sessions'),
+  sessions: () => request<{ sessions: SessionSummary[]; version: string; user?: string | null }>('/api/sessions'),
 
   /** The session, how its repository counts each plan-check rule, and the
    *  repository's checks a task can skip. (What is wrong with the harness

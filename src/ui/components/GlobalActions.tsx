@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { store, useStore, formatBytes } from '../store.ts';
 import { classNames } from '../lib/format.ts';
+import { signOut } from '../lib/api.ts';
 import type { CleanupGroupId, StorageGroup } from '../../shared/types.ts';
 
 declare const __HARNESS_VERSION__: string;
@@ -26,6 +27,7 @@ const DEFAULT_SELECTION: CleanupGroupId[] = ['partial-writes', 'log', 'lock'];
 export function GlobalActions() {
   const restarting = useStore((s) => s.restarting);
   const configErrors = useStore((s) => s.configErrors);
+  const user = useStore((s) => s.user);
   const [panel, setPanel] = useState(false);
   const [settings, setSettings] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -88,6 +90,25 @@ export function GlobalActions() {
         >
           ⟳
         </button>
+        {user ? (
+          // Signed in by the proxy in front: signing out is the proxy's.
+          <span className="global-user" title={`Signed in as ${user}, by the proxy in front of Coplan`}>
+            {user}
+          </span>
+        ) : (
+          <button
+            type="button"
+            className="icon-btn is-tiny"
+            title="Sign out: forget this server's key in this browser"
+            aria-label="Sign out"
+            onClick={() => {
+              signOut();
+              window.location.reload();
+            }}
+          >
+            ⏻
+          </button>
+        )}
       </div>
 
       {confirming && (
